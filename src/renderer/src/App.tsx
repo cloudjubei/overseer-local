@@ -44,6 +44,7 @@ import { ProviderConnectionsProvider } from 'thefactory-ui/headless'
 import { ShortcutsProviderConnected } from 'thefactory-ui/web'
 import { CommandMenu } from 'thefactory-ui/web'
 import { SignInSessionHost } from 'thefactory-ui/web'
+import { systemBrowserSignInOpener } from '@core/signIn/systemBrowserSignInOpener'
 import { ShortcutsHelp } from 'thefactory-ui/web'
 import { DiagnosticsOverlay } from 'thefactory-ui/web'
 import DisconnectedBanner from '@ui/components/shell/DisconnectedBanner'
@@ -95,6 +96,7 @@ import ProjectAppTab from '@ui/screens/ProjectAppTab'
 import TestsView from '@ui/screens/TestsView'
 import ToolsView from '@ui/screens/ToolsView'
 
+const SIGN_IN_OPENER = systemBrowserSignInOpener(window)
 const GroupTicketsView = lazy(() => import('@ui/screens/GroupTicketsView'))
 const DeploymentView = lazy(() => import('@ui/screens/DeploymentView'))
 const GroupDeploymentView = lazy(() => import('@ui/screens/GroupDeploymentView'))
@@ -157,7 +159,7 @@ function BackendGate(): React.JSX.Element {
                                                 <DiagnosticsOverlay />
                                                 <ShortcutsHelp />
                                                 <CommandMenu />
-                                                <SignInSessionHost />
+                                                <SignInSessionHost opener={SIGN_IN_OPENER} />
                                                 <ChatDropController />
                                                 <div className="flex h-full w-full flex-col">
                                                   <DisconnectedBanner />

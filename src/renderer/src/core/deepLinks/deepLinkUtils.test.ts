@@ -56,6 +56,14 @@ describe('readDeepLink', () => {
     expect(readDeepLink(url)).toEqual({ kind: 'unreadable', url })
   })
 
+  it.each([
+    ['as it is registered', 'overseer://sign-in'],
+    ['with a trailing slash', 'overseer://sign-in/'],
+    ['with what the return page adds', 'OVERSEER://sign-in?outcome=signed-in#x'],
+  ])('reads a sign-in’s return %s as bringing the app in front', (_label, url) => {
+    expect(readDeepLink(url)).toEqual({ kind: 'sign-in' })
+  })
+
   it('cannot read a value that is no string', () => {
     expect(readDeepLink(42)).toEqual({ kind: 'unreadable', url: '42' })
   })
