@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { workScopeOfChatContext } from 'thefactory-tools/utils'
 import { useNavigate } from 'react-router-dom'
 import {
   CHAT_NOTIFY_LEVEL_LABELS,
@@ -16,6 +17,7 @@ import {
   useChatNotifyLevel,
   useChats,
   type ChatSettingsMenuKey,
+  processRunPath,
 } from 'thefactory-ui/headless'
 import type { ChatContext } from 'thefactory-ui/headless/api'
 import {
@@ -159,7 +161,10 @@ export default function ChatHeaderConnected({
         context,
         ...(chat?.aboutRun ? { aboutRun: chat.aboutRun } : {}),
       })}
-      onOpenProcessRun={(id) => navigate(`/projects/${context.projectId}/process-runs/${id}`)}
+      onOpenProcessRun={(id) => {
+        const owner = workScopeOfChatContext(context)
+        if (owner) navigate(processRunPath(owner, id))
+      }}
       tickets={tickets}
       label={view.title}
     />

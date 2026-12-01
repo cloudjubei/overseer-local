@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
-import { ChatList } from 'thefactory-ui/web'
+import { ChatList, ListDetailSplit } from 'thefactory-ui/web'
 import type { ChatContext, ChatContextGroup } from 'thefactory-ui/headless/api'
 import { useChats } from 'thefactory-ui/headless'
 import { useProjectsGroups } from 'thefactory-ui/headless'
@@ -177,12 +177,9 @@ export default function GroupChatView(): React.JSX.Element {
   )
 
   return (
-    <div className="flex flex-row w-full h-full overflow-hidden">
-      <aside
-        className="hidden md:flex w-72 shrink-0 flex-col overflow-hidden border-r"
-        style={{ borderColor: 'var(--border-subtle)', background: 'var(--surface-base)' }}
-      >
-        {listScope ? (
+    <ListDetailSplit
+      list={
+        listScope ? (
           <ChatList
             scope={listScope}
             groupName={group.title}
@@ -190,26 +187,24 @@ export default function GroupChatView(): React.JSX.Element {
             onOpen={onOpenListed}
             onNewChat={() => setTopicModalOpen(true)}
           />
-        ) : null}
-      </aside>
+        ) : null
+      }
+    >
+      <ChatBodyForContext
+        context={activeContext}
+        header={header}
+        inputProps={{ autoFocus: true }}
+      />
 
-      <div className="relative flex flex-col flex-1 min-w-0 overflow-hidden">
-        <ChatBodyForContext
-          context={activeContext}
-          header={header}
-          inputProps={{ autoFocus: true }}
-        />
-
-        <ChatTopicCreateModal
-          isOpen={topicModalOpen}
-          onClose={() => setTopicModalOpen(false)}
-          scope={{ kind: 'group', groupId: groupId! }}
-          onCreated={(c) => {
-            setTopicModalOpen(false)
-            onSelectContext(c.context)
-          }}
-        />
-      </div>
-    </div>
+      <ChatTopicCreateModal
+        isOpen={topicModalOpen}
+        onClose={() => setTopicModalOpen(false)}
+        scope={{ kind: 'group', groupId: groupId! }}
+        onCreated={(c) => {
+          setTopicModalOpen(false)
+          onSelectContext(c.context)
+        }}
+      />
+    </ListDetailSplit>
   )
 }

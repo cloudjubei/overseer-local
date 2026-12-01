@@ -11,6 +11,7 @@ import {
   IconHome,
   IconMonitor,
   IconPalette,
+  IconRocket,
   IconSearch,
   IconSettings,
   IconTests,
@@ -42,6 +43,7 @@ const ICONS: Record<NavIconKey, ReactNode> = {
   processes: <IconWorkflow />,
   stories: <IconChecklist />,
   tickets: <IconClipboardCheck />,
+  deployment: <IconRocket />,
   settings: <IconSettings />,
 }
 

@@ -1,4 +1,6 @@
 import { useCallback } from 'react'
+import type { WorkScope } from 'thefactory-tools/types'
+import { groupTicketPath, groupTicketRunPath, processRunPath } from 'thefactory-ui/headless'
 import { useNavigate, useParams } from 'react-router-dom'
 import type { ChatContext } from 'thefactory-ui/headless/api'
 import { GroupTicketsScreen } from 'thefactory-ui/web'
@@ -14,8 +16,13 @@ export default function GroupTicketsView(): React.JSX.Element | null {
   const { groupId } = useParams<{ groupId: string }>()
   const navigate = useNavigate()
   const onOpenRun = useCallback(
-    (projectId: string, runId: string) => navigate(`/projects/${projectId}/process-runs/${runId}`),
-    [navigate],
+    (scope: WorkScope, runId: string, ticketKey?: string) =>
+      navigate(
+        groupId && ticketKey
+          ? groupTicketRunPath(groupId, ticketKey, runId)
+          : processRunPath(scope, runId),
+      ),
+    [navigate, groupId],
   )
   const onOpenStory = useCallback(
     (groupStoryId: string) => navigate(`/groups/${groupId}/stories/${groupStoryId}`),
@@ -34,7 +41,7 @@ export default function GroupTicketsView(): React.JSX.Element | null {
     [navigate, groupId],
   )
   const onOpenTicket = useCallback(
-    (ticketKey: string) => navigate(`/groups/${groupId}/tickets/${encodeURIComponent(ticketKey)}`),
+    (ticketKey: string) => navigate(groupTicketPath(groupId ?? '', ticketKey)),
     [navigate, groupId],
   )
   if (!groupId) return null

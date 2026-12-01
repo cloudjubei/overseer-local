@@ -9,5 +9,10 @@ import { useNavigateToResource } from '@ui/hooks/useNavigateToResource'
 export default function SearchView(): React.JSX.Element {
   const { projectId } = useActiveProject()
   const navigateToResource = useNavigateToResource()
-  return <ProjectSearchView projectId={projectId} onOpenResource={navigateToResource} />
+  return (
+    <ProjectSearchView
+      scope={projectId ? { kind: 'project', projectId } : undefined}
+      onOpenResource={navigateToResource}
+    />
+  )
 }

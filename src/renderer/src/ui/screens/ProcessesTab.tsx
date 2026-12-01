@@ -1,10 +1,12 @@
 import { useCallback } from 'react'
+import type { WorkScope } from 'thefactory-tools/types'
 import { useNavigate } from 'react-router-dom'
 import {
   RUN_CHAT_PLACEHOLDER,
   RUN_CHAT_TITLE,
   useProjectWorkLaunch,
   type ProcessNodeRunRef,
+  processRunPath,
 } from 'thefactory-ui/headless'
 import type { ChatContext } from 'thefactory-ui/headless/api'
 import { getChatContext, getChatContextKey } from '@core/chats/chatKey'
@@ -37,8 +39,8 @@ export default function ProcessesTab({
   const navigateToGroupRun = useNavigateToGroupRun()
 
   const onSelectRun = useCallback(
-    (runId: string, runProjectId: string) => {
-      navigate(`/projects/${runProjectId}/process-runs/${runId}`)
+    (runId: string, scope: WorkScope) => {
+      navigate(processRunPath(scope, runId))
     },
     [navigate],
   )

@@ -68,6 +68,8 @@ import FilesView from '@ui/screens/FilesView'
 import DesignView from '@ui/screens/DesignView'
 import GroupChatView from '@ui/screens/GroupChatView'
 import GroupNotesView from '@ui/screens/GroupNotesView'
+import GroupSearchView from '@ui/screens/GroupSearchView'
+import GroupMemberTabView from '@ui/screens/GroupMemberTabView'
 import GroupStoriesView from '@ui/screens/GroupStoriesView'
 import GroupStoryView from '@ui/screens/GroupStoryView'
 import GroupHomeView from '@ui/screens/GroupHomeView'
@@ -79,6 +81,7 @@ import SearchView from '@ui/screens/SearchView'
 import ProcessesTab from '@ui/screens/ProcessesTab'
 import EvidenceScreen from '@ui/screens/EvidenceScreen'
 import GroupProcessesView from '@ui/screens/GroupProcessesView'
+import GroupProcessRunView from '@ui/screens/GroupProcessRunView'
 import {
   BackendStartupGate,
   LoadingScreen,
@@ -93,6 +96,8 @@ import TestsView from '@ui/screens/TestsView'
 import ToolsView from '@ui/screens/ToolsView'
 
 const GroupTicketsView = lazy(() => import('@ui/screens/GroupTicketsView'))
+const DeploymentView = lazy(() => import('@ui/screens/DeploymentView'))
+const GroupDeploymentView = lazy(() => import('@ui/screens/GroupDeploymentView'))
 const GroupTicketView = lazy(() => import('@ui/screens/GroupTicketView'))
 
 /**
@@ -247,6 +252,11 @@ function MainShell(): React.JSX.Element {
           <ScreenErrorBoundary key={view} screen={screenLabel}>
             {view === 'evidence' && <EvidenceScreen />}
             {view === 'stories' && <StoriesView />}
+            {view === 'deployment' && (
+              <Suspense fallback={null}>
+                <DeploymentView />
+              </Suspense>
+            )}
             {view === 'app' && <ProjectAppTab />}
             {view === 'chat' && <ChatView />}
             {view === 'search' && <SearchView />}
@@ -281,6 +291,7 @@ function GroupShell(): React.JSX.Element {
     tab: tabParam,
     contextKey,
     groupRunId,
+    processRunId,
     groupStoryId,
     ticketKey,
   } = useParams<{
@@ -288,6 +299,7 @@ function GroupShell(): React.JSX.Element {
     tab: string
     contextKey: string
     groupRunId: string
+    processRunId: string
     groupStoryId: string
     ticketKey: string
   }>()
@@ -300,20 +312,20 @@ function GroupShell(): React.JSX.Element {
 
   const tab: GroupTabKey = contextKey
     ? 'chat'
-    : groupRunId
-      ? 'processes'
-      : groupStoryId
-        ? 'stories'
-        : ticketKey
-          ? 'tickets'
+    : ticketKey
+      ? 'tickets'
+      : groupRunId || processRunId
+        ? 'processes'
+        : groupStoryId
+          ? 'stories'
           : isGroupTabKey(tabParam)
             ? tabParam
             : 'home'
 
   useEffect(() => {
-    if (!groupId || contextKey || groupRunId || groupStoryId || ticketKey) return
+    if (!groupId || contextKey || groupRunId || processRunId || groupStoryId || ticketKey) return
     if (!isGroupTabKey(tabParam)) navigate(`/groups/${groupId}/home`, { replace: true })
-  }, [groupId, tabParam, contextKey, groupRunId, groupStoryId, ticketKey, navigate])
+  }, [groupId, tabParam, contextKey, groupRunId, processRunId, groupStoryId, ticketKey, navigate])
 
   return (
     <div className="flex flex-row w-full h-full overflow-hidden">
@@ -329,9 +341,19 @@ function GroupShell(): React.JSX.Element {
                 {ticketKey ? <GroupTicketView /> : <GroupTicketsView />}
               </Suspense>
             )}
+            {tab === 'search' && <GroupSearchView />}
+            {(tab === 'files' || tab === 'git' || tab === 'knowledge') && (
+              <GroupMemberTabView tab={tab} />
+            )}
             {tab === 'notes' && <GroupNotesView />}
+            {tab === 'deployment' && (
+              <Suspense fallback={null}>
+                <GroupDeploymentView />
+              </Suspense>
+            )}
             {tab === 'tools' && <ToolsView />}
-            {tab === 'processes' && <GroupProcessesView />}
+            {tab === 'processes' &&
+              (processRunId ? <GroupProcessRunView /> : <GroupProcessesView />)}
             {tab === 'settings' && groupId && <SettingsView scope={{ kind: 'group', groupId }} />}
           </ScreenErrorBoundary>
         </div>
@@ -415,9 +437,18 @@ export default function App(): React.JSX.Element {
                           element={<GroupShell />}
                         />
                         <Route
+                          path="/groups/:groupId/process-runs/:processRunId"
+                          element={<GroupShell />}
+                        />
+                        <Route
+                          path="/groups/:groupId/tickets/:ticketKey/process-runs/:processRunId"
+                          element={<GroupShell />}
+                        />
+                        <Route
                           path="/groups/:groupId/tickets/:ticketKey"
                           element={<GroupShell />}
                         />
+                        <Route path="/groups/:groupId/:tab/:projectId/*" element={<GroupShell />} />
                         <Route path="/groups/:groupId/:tab" element={<GroupShell />} />
                         <Route path="/groups/:groupId" element={<GroupShell />} />
                         <Route

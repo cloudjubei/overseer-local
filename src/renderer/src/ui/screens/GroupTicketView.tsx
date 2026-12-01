@@ -1,18 +1,31 @@
 import { useCallback } from 'react'
+import type { WorkScope } from 'thefactory-tools/types'
 import { useNavigate, useParams } from 'react-router-dom'
 import type { ChatContext } from 'thefactory-ui/headless/api'
-import { useProjectsGroups } from 'thefactory-ui/headless'
-import { GroupTicketPageScreen } from 'thefactory-ui/web'
+import { groupTicketPath, groupTicketRunPath, groupTicketsPath } from 'thefactory-ui/headless'
+import { GroupTicketPageScreen, GroupTicketsSplit } from 'thefactory-ui/web'
 import { getChatContextKey } from '@core/chats/chatKey'
 import { renderLaunchModelChip } from '@ui/components/agents/RunModelChipConnected'
+import GroupProcessRunView from '@ui/screens/GroupProcessRunView'
 
-/** One ticket's page, opened from its row on the group's Tickets tab. Back goes to the Tickets tab. */
+/**
+ * A ticket opened from the group's Tickets tab — its page, or a run opened from
+ * its row or page — with the tab's tickets in a sidebar beside it. Back in the
+ * sidebar, or the Back bar over the ticket in a window too narrow for the
+ * sidebar, goes to the whole Tickets list.
+ */
 export default function GroupTicketView(): React.JSX.Element | null {
-  const { groupId, ticketKey } = useParams<{ groupId: string; ticketKey: string }>()
+  const { groupId, ticketKey, processRunId } = useParams<{
+    groupId: string
+    ticketKey: string
+    processRunId: string
+  }>()
   const navigate = useNavigate()
-  const { groups } = useProjectsGroups()
-  const homeProjectId = groups.find((g) => g.id === groupId)?.projects[0]
-  const onBack = useCallback(() => navigate(`/groups/${groupId}/tickets`), [navigate, groupId])
+  const onBack = useCallback(() => navigate(groupTicketsPath(groupId ?? '')), [navigate, groupId])
+  const onOpenTicket = useCallback(
+    (key: string) => navigate(groupTicketPath(groupId ?? '', key)),
+    [navigate, groupId],
+  )
   const onOpenStory = useCallback(
     (groupStoryId: string) => navigate(`/groups/${groupId}/stories/${groupStoryId}`),
     [navigate, groupId],
@@ -22,8 +35,9 @@ export default function GroupTicketView(): React.JSX.Element | null {
     [navigate],
   )
   const onOpenRun = useCallback(
-    (projectId: string, runId: string) => navigate(`/projects/${projectId}/process-runs/${runId}`),
-    [navigate],
+    (_scope: WorkScope, runId: string, key?: string) =>
+      navigate(groupTicketRunPath(groupId ?? '', key ?? ticketKey ?? '', runId)),
+    [navigate, groupId, ticketKey],
   )
   const onOpenChat = useCallback(
     (context: ChatContext) => {
@@ -35,18 +49,32 @@ export default function GroupTicketView(): React.JSX.Element | null {
   )
   if (!groupId || !ticketKey) return null
   return (
-    <div className="h-full min-h-0 overflow-auto">
-      <GroupTicketPageScreen
-        groupId={groupId}
-        ticketKey={ticketKey}
-        onBack={onBack}
-        onOpenStory={onOpenStory}
-        onOpenPartStory={onOpenPartStory}
-        onOpenRun={onOpenRun}
-        onOpenChat={onOpenChat}
-        renderModelChip={(slot) => renderLaunchModelChip(slot, { type: 'GROUP', groupId })}
-        {...(homeProjectId ? { runProjectId: homeProjectId } : {})}
-      />
-    </div>
+    <GroupTicketsSplit
+      groupId={groupId}
+      activeKey={ticketKey}
+      onBack={onBack}
+      onOpen={onOpenTicket}
+      onOpenStory={onOpenStory}
+      onOpenRun={onOpenRun}
+      onOpenChat={onOpenChat}
+      narrowBack
+    >
+      {processRunId ? (
+        <GroupProcessRunView />
+      ) : (
+        <div className="h-full min-h-0 overflow-auto">
+          <GroupTicketPageScreen
+            key={ticketKey}
+            groupId={groupId}
+            ticketKey={ticketKey}
+            onOpenStory={onOpenStory}
+            onOpenPartStory={onOpenPartStory}
+            onOpenRun={onOpenRun}
+            onOpenChat={onOpenChat}
+            renderModelChip={(slot) => renderLaunchModelChip(slot, { type: 'GROUP', groupId })}
+          />
+        </div>
+      )}
+    </GroupTicketsSplit>
   )
 }

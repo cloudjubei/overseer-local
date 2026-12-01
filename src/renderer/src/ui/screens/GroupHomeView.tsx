@@ -1,5 +1,5 @@
 import { useNavigate } from 'react-router-dom'
-import { useProjectsGroups } from 'thefactory-ui/headless'
+import { useProjectsGroups, processRunPath } from 'thefactory-ui/headless'
 import { useProjects } from 'thefactory-ui/headless'
 import { GroupHome, GroupHomeConnected, type GroupHomeProjectCard } from 'thefactory-ui/web'
 
@@ -34,7 +34,7 @@ export default function GroupHomeView(): React.JSX.Element {
       typeTag={`${group.type} group`}
       projects={memberProjects}
       onSelectProject={(p) => navigate(`/projects/${p.id}/stories`)}
-      onSelectRun={(runId, projectId) => navigate(`/projects/${projectId}/process-runs/${runId}`)}
+      onSelectRun={(runId, scope) => navigate(processRunPath(scope, runId))}
       onSelectGroupRun={(id) => navigate(`/groups/${group.id}/processes/${id}`)}
     />
   )

@@ -37,6 +37,7 @@ import {
   shellTabIndicator,
   splitGroupsAndProjects,
   useAssistantConversations,
+  useDeploymentNeedsYouCount,
   useStoredSignInsExpired,
   type GroupTabKey,
   type InkBadgeLook,
@@ -109,6 +110,16 @@ export default function Sidebar({
   const { indicator: assistantIndicator } = useAssistantConversations(useChatsSeen())
   const expiredSignIns = useStoredSignInsExpired()
   const settingsIndicator = settingsNavIndicator(expiredSignIns)
+  const deploymentScope = useMemo(
+    () =>
+      activeGroupId
+        ? (groups.find((g) => g.id === activeGroupId)?.projects ?? [])
+        : projectId
+          ? [projectId]
+          : [],
+    [activeGroupId, groups, projectId],
+  )
+  const deploymentsWaiting = useDeploymentNeedsYouCount(deploymentScope)
   const settingsSearch = expiredSignIns.length > 0 ? '?tab=llms' : ''
   const groupRollup = (g: ProjectsGroup, open: boolean): ScopeBadgeState =>
     getGroupBadgeState(g.id, g.type === 'SCOPE' || open ? [] : g.projects)
@@ -344,7 +355,10 @@ export default function Sidebar({
                   isActive={isActive}
                   onClick={() => onSelectTab(tab.key)}
                   collapsed={collapsed}
-                  indicator={shellTabIndicator(tab.key, counts, { viewing: isActive })}
+                  indicator={shellTabIndicator(tab.key, counts, {
+                    viewing: isActive,
+                    deploymentsWaiting,
+                  })}
                   badgeColors={badgeColors}
                   look={badgeLook}
                 />
@@ -375,6 +389,8 @@ export default function Sidebar({
                   getGroupChatBadge(activeGroupId),
                   getGroupBadgeState(activeGroupId, []).signIn.expired,
                   getGroupBadgeState(activeGroupId, []).process.waiting,
+                  undefined,
+                  deploymentsWaiting,
                 )}
                 badgeColors={badgeColors}
                 look={badgeLook}
@@ -528,7 +544,12 @@ export default function Sidebar({
                     : activeTab === 'settings'
               }
               onClick={() => {
-                if (globalSettingsActive) return
+                if (globalSettingsActive) {
+                  if (settingsSearch && location.search !== settingsSearch) {
+                    navigate(`/settings${settingsSearch}`, { replace: true })
+                  }
+                  return
+                }
                 const path = global
                   ? '/settings'
                   : activeGroupId

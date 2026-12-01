@@ -3,7 +3,7 @@ import {
   type RenderToolPreviewArgs,
   type ToolPreviewHooks,
 } from 'thefactory-ui/web'
-import { useStories } from 'thefactory-ui/headless'
+import { useStories, processRunPath } from 'thefactory-ui/headless'
 import { useActiveProject } from 'thefactory-ui/headless'
 import { StoryAndFeatureCallout, StoryCard, type StoryCardData } from 'thefactory-ui/web'
 import FeatureCardConnected from '@ui/components/stories/FeatureCardConnected'
@@ -110,7 +110,7 @@ export default function ConnectedToolPreview(args: RenderToolPreviewArgs): React
     renderProcessRunLink: ({ processRunId }) => (
       <ProcessRunChip
         processRunId={processRunId}
-        onOpen={(id, runProjectId) => navigate(`/projects/${runProjectId}/process-runs/${id}`)}
+        onOpen={(id, scope) => navigate(processRunPath(scope, id))}
       />
     ),
     renderProcessGroupRunLink: ({ groupRunId }) => (

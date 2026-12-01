@@ -1,7 +1,7 @@
 import { useCallback } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 
-import { FILE_LINE_PARAM, fileLineParam, useFiles } from 'thefactory-ui/headless'
+import { FILE_LINE_PARAM, fileLineParam, projectTabBase, useFiles } from 'thefactory-ui/headless'
 import { useAuth } from '@core/contexts/AuthContext'
 import { FilePane as FilePaneBase } from 'thefactory-ui/web'
 
@@ -19,7 +19,7 @@ export default function FilePaneConnected(): React.JSX.Element {
     deleteFiles,
   } = useFiles()
   const { token, baseUrl } = useAuth()
-  const { projectId } = useParams<{ projectId: string }>()
+  const { projectId, groupId } = useParams<{ projectId: string; groupId: string }>()
   const navigate = useNavigate()
   const [params] = useSearchParams()
   const focusLine = fileLineParam(params.get(FILE_LINE_PARAM))
@@ -44,10 +44,14 @@ export default function FilePaneConnected(): React.JSX.Element {
 
   const onDelete = useCallback(
     async (path: string) => {
-      if (projectId) navigate(`/projects/${projectId}/files`, { replace: true })
+      if (projectId) {
+        navigate(projectTabBase('files', { projectId, ...(groupId ? { groupId } : {}) }), {
+          replace: true,
+        })
+      }
       await deleteFiles([path])
     },
-    [deleteFiles, navigate, projectId],
+    [deleteFiles, navigate, projectId, groupId],
   )
 
   return (

@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { ChangeEvent } from 'react'
 import { useLocation, useNavigate, useParams } from 'react-router-dom'
 
-import { useFiles } from 'thefactory-ui/headless'
+import { projectTabBase, useFiles } from 'thefactory-ui/headless'
 import {
   Alert,
   Button,
@@ -35,7 +35,10 @@ export default function FilesView(): React.JSX.Element {
   } = useFiles()
   const navigate = useNavigate()
   const location = useLocation()
-  const { projectId } = useParams<{ projectId: string }>()
+  const { projectId, groupId } = useParams<{ projectId: string; groupId: string }>()
+  const filesBase = projectId
+    ? projectTabBase('files', { projectId, ...(groupId ? { groupId } : {}) })
+    : undefined
   const [filter, setFilter] = useState('')
   const [uploading, setUploading] = useState(false)
   const [uploadError, setUploadError] = useState<string | null>(null)
@@ -52,13 +55,13 @@ export default function FilesView(): React.JSX.Element {
   }, [paneCollapsed])
 
   const urlFilePath = useMemo(() => {
-    if (!projectId) return null
-    const prefix = `/projects/${projectId}/files/`
+    if (!filesBase) return null
+    const prefix = `${filesBase}/`
     if (!location.pathname.startsWith(prefix)) return null
     const tail = location.pathname.slice(prefix.length)
     if (tail.length === 0) return null
     return tail.split('/').map(decodeURIComponent).join('/')
-  }, [projectId, location.pathname])
+  }, [filesBase, location.pathname])
 
   // Drop both the URL tail and the in-context selection synchronously when
   // the active project changes. A selected file from project A must NOT
@@ -70,34 +73,34 @@ export default function FilesView(): React.JSX.Element {
   useLayoutEffect(() => {
     if (prevProjectIdRef.current === projectId) return
     prevProjectIdRef.current = projectId
-    if (!projectId) return
+    if (!filesBase) return
     selectFile(null)
     if (urlFilePath !== null) {
-      navigate(`/projects/${projectId}/files`, { replace: true })
+      navigate(filesBase, { replace: true })
     }
-  }, [projectId, urlFilePath, navigate, selectFile])
+  }, [projectId, filesBase, urlFilePath, navigate, selectFile])
 
   useEffect(() => {
     if (selectedPath !== urlFilePath) selectFile(urlFilePath)
   }, [urlFilePath, selectedPath, selectFile])
 
   useEffect(() => {
-    if (!isLoaded || !projectId || !urlFilePath) return
+    if (!isLoaded || !filesBase || !urlFilePath) return
     if (paths.length === 0) return
     if (!paths.includes(urlFilePath)) {
-      navigate(`/projects/${projectId}/files`, { replace: true })
+      navigate(filesBase, { replace: true })
     }
-  }, [isLoaded, projectId, urlFilePath, paths, navigate])
+  }, [isLoaded, filesBase, urlFilePath, paths, navigate])
 
   const onSelect = (path: string | null): void => {
     selectFile(path)
-    if (!projectId) return
+    if (!filesBase) return
     if (path === null) {
-      navigate(`/projects/${projectId}/files`)
+      navigate(filesBase)
       return
     }
     const encoded = path.split('/').map(encodeURIComponent).join('/')
-    navigate(`/projects/${projectId}/files/${encoded}`)
+    navigate(`${filesBase}/${encoded}`)
   }
 
   const treeEntries = useMemo<FileTreeEntry[]>(

@@ -38,6 +38,7 @@ import {
   useChatComposer,
   useCrossProjectRequests,
   useOpenChat,
+  processRunPath,
 } from 'thefactory-ui/headless'
 import { useChats } from 'thefactory-ui/headless'
 import { chatClosure } from 'thefactory-ui/headless'
@@ -700,7 +701,7 @@ export default function ChatBodyForContext({
         renderProcessRun={(processRunId) => (
           <ProcessRunChip
             processRunId={processRunId}
-            onOpen={(id, runProjectId) => navigate(`/projects/${runProjectId}/process-runs/${id}`)}
+            onOpen={(id, scope) => navigate(processRunPath(scope, id))}
           />
         )}
         renderApprovalModelChip={({
