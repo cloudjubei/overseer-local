@@ -19,7 +19,7 @@ export default function FilePaneConnected(): React.JSX.Element {
     deleteFiles,
   } = useFiles()
   const { token, baseUrl } = useAuth()
-  const { projectId, groupId } = useParams<{ projectId: string; groupId: string }>()
+  const { projectId } = useParams<{ projectId: string }>()
   const navigate = useNavigate()
   const [params] = useSearchParams()
   const focusLine = fileLineParam(params.get(FILE_LINE_PARAM))
@@ -45,13 +45,11 @@ export default function FilePaneConnected(): React.JSX.Element {
   const onDelete = useCallback(
     async (path: string) => {
       if (projectId) {
-        navigate(projectTabBase('files', { projectId, ...(groupId ? { groupId } : {}) }), {
-          replace: true,
-        })
+        navigate(projectTabBase('files', projectId), { replace: true })
       }
       await deleteFiles([path])
     },
-    [deleteFiles, navigate, projectId, groupId],
+    [deleteFiles, navigate, projectId],
   )
 
   return (

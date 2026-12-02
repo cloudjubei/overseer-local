@@ -35,10 +35,8 @@ export default function FilesView(): React.JSX.Element {
   } = useFiles()
   const navigate = useNavigate()
   const location = useLocation()
-  const { projectId, groupId } = useParams<{ projectId: string; groupId: string }>()
-  const filesBase = projectId
-    ? projectTabBase('files', { projectId, ...(groupId ? { groupId } : {}) })
-    : undefined
+  const { projectId } = useParams<{ projectId: string }>()
+  const filesBase = projectId ? projectTabBase('files', projectId) : undefined
   const [filter, setFilter] = useState('')
   const [uploading, setUploading] = useState(false)
   const [uploadError, setUploadError] = useState<string | null>(null)

@@ -70,7 +70,6 @@ import DesignView from '@ui/screens/DesignView'
 import GroupChatView from '@ui/screens/GroupChatView'
 import GroupNotesView from '@ui/screens/GroupNotesView'
 import GroupSearchView from '@ui/screens/GroupSearchView'
-import GroupMemberTabView from '@ui/screens/GroupMemberTabView'
 import GroupStoriesView from '@ui/screens/GroupStoriesView'
 import GroupStoryView from '@ui/screens/GroupStoryView'
 import GroupHomeView from '@ui/screens/GroupHomeView'
@@ -344,9 +343,6 @@ function GroupShell(): React.JSX.Element {
               </Suspense>
             )}
             {tab === 'search' && <GroupSearchView />}
-            {(tab === 'files' || tab === 'git' || tab === 'knowledge') && (
-              <GroupMemberTabView tab={tab} />
-            )}
             {tab === 'notes' && <GroupNotesView />}
             {tab === 'deployment' && (
               <Suspense fallback={null}>
@@ -450,7 +446,6 @@ export default function App(): React.JSX.Element {
                           path="/groups/:groupId/tickets/:ticketKey"
                           element={<GroupShell />}
                         />
-                        <Route path="/groups/:groupId/:tab/:projectId/*" element={<GroupShell />} />
                         <Route path="/groups/:groupId/:tab" element={<GroupShell />} />
                         <Route path="/groups/:groupId" element={<GroupShell />} />
                         <Route
