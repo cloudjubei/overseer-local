@@ -17,6 +17,10 @@ export default function GroupStoryView(): React.JSX.Element | null {
     (groupRunId: string) => navigate(`/groups/${groupId}/processes/${groupRunId}`),
     [navigate, groupId],
   )
+  const onOpenLegRun = useCallback(
+    (runId: string, projectId: string) => navigate(`/projects/${projectId}/process-runs/${runId}`),
+    [navigate],
+  )
   const onDeleted = useCallback(
     () => navigate(`/groups/${groupId}/stories`, { replace: true }),
     [navigate, groupId],
@@ -31,6 +35,7 @@ export default function GroupStoryView(): React.JSX.Element | null {
         members={members}
         onOpenPartStory={onOpenPartStory}
         onOpenRun={onOpenRun}
+        onOpenLegRun={onOpenLegRun}
         onDeleted={onDeleted}
         onBack={onBack}
         renderModelChip={(slot) => renderLaunchModelChip(slot, { type: 'GROUP', groupId })}

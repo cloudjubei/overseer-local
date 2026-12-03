@@ -33,7 +33,7 @@ import {
 import {
   IconBarChart,
   IconBell,
-  IconBoard,
+  IconPlug,
   IconCpu,
   IconDatabase,
   IconFolder,
@@ -84,7 +84,12 @@ const CATEGORIES = [
     accent: 'green',
   },
   { id: 'github', label: 'Git', icon: <IconGitHub className="h-4 w-4" />, accent: 'gray' },
-  { id: 'tickets', label: 'Tickets', icon: <IconBoard className="h-4 w-4" />, accent: 'blue' },
+  {
+    id: 'connections',
+    label: 'Connections',
+    icon: <IconPlug className="h-4 w-4" />,
+    accent: 'blue',
+  },
   {
     id: 'websearch',
     label: 'Web Search',
@@ -241,7 +246,7 @@ export default function SettingsView({ scope }: { scope: SettingsScope }): React
             (scope.kind === 'global' ? <GlobalCrossProjectSettings /> : <CrossProjectSettings />)}
           {activeCategory === 'rules' && <SavedRulesSettings onOpenChat={openChat} />}
           {activeCategory === 'github' && <GitCredentialsSettings />}
-          {activeCategory === 'tickets' && <ProviderConnectionsSettings />}
+          {activeCategory === 'connections' && <ProviderConnectionsSettings />}
           {activeCategory === 'websearch' && <WebSearchSettings />}
           {activeCategory === 'video' && (
             <VideoSettings
