@@ -1,4 +1,5 @@
 import {
+  CROSS_PROJECT_ACCEPTANCE_OPTIONS,
   CROSS_PROJECT_RESUME_COPY,
   CROSS_PROJECT_RESUME_OPTIONS,
   useCrossProjectSettings,
@@ -22,12 +23,17 @@ export default function GlobalCrossProjectSettings(): React.JSX.Element {
           value={global}
           disabled={loading}
           onChange={(event) => {
-            const value = event.target.value
-            if (value === 'manual' || value === 'off') void setGlobal(value)
+            const option = CROSS_PROJECT_ACCEPTANCE_OPTIONS.find(
+              ({ value }) => value === event.target.value,
+            )
+            if (option) void setGlobal(option.value)
           }}
         >
-          <option value="manual">Manual — hold for my approval</option>
-          <option value="off">Off — decline inbound requests</option>
+          {CROSS_PROJECT_ACCEPTANCE_OPTIONS.map(({ value, label }) => (
+            <option key={value} value={value}>
+              {label}
+            </option>
+          ))}
         </NativeSelect>
       </label>
       <label className="block space-y-1.5 text-sm font-medium">
