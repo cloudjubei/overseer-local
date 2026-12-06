@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { Feature, FeatureCreateInput, FeatureEditInput } from 'thefactory-ui/headless/api'
 import {
+  AcceptanceOutsideNotice,
   FileSelector,
   Modal,
   ProjectChip,
@@ -31,7 +32,8 @@ import { FileMentionsTextareaConnected as FileMentionsTextarea } from 'thefactor
 /**
  * Feature form — visual parity with desktop's `FeatureForm`. Status pill +
  * project chip + parent-story dependency chip in the header, then title,
- * kind (code or design), description, acceptance criteria, proof plan, rejection reason,
+ * kind (code or design), description, acceptance criteria (each point another project owns
+ * warned of under it), proof plan, rejection reason,
  * context-files chip list, blockers chip list.
  * The host modal owns the action buttons; the form binds them via `formId`.
  *
@@ -297,6 +299,7 @@ export default function FeatureForm({
             onFileMentionSelected={form.addContextFile}
             onReferenceSelected={form.addBlocker}
           />
+          <AcceptanceOutsideNotice lines={initial?.acceptanceOutside} />
         </div>
 
         <ProofPlanEditor
