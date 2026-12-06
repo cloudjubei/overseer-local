@@ -27,3 +27,5 @@ For the outbound assertion, GET `/fixture/last-app-note-turn` from the fake usin
 ```
 
 Restart the fake and use a clean profile to reset the transcript and drafts for each comparison. To use the same fixtures on the base, launch this fake independently and connect the base Electron package to it through its login screen.
+
+The browser beside a chat comes from the shared fake backend (thefactory-ui `FakeRemoteBrowsers`): the `remote-browser` routes answer from one drawn pricing page (acme.dev/pricing) and the socket carries its frames to a watching client. The story chat **Agent-to-agent chat messaging** starts with its agent's browser open, as one the agent shares.

@@ -6,7 +6,7 @@ import { createSnapshotCapture, isGrantedApp, type Surface } from './appSnapshot
 import type { AuthStore } from './authStore'
 
 // Runs in an isolated world of the trusted shell, never inside the app frame.
-// The host marks only its chat-owned surface, during the explicit capture action.
+// The host marks only the page beside the chat, during the explicit capture action.
 // No coordinate, selector, window, URL, or path comes from the IPC caller.
 async function measureSurface(requestId: string): Promise<Surface | null> {
   const painted = await new Promise<boolean>((resolve) => {
@@ -24,9 +24,10 @@ async function measureSurface(requestId: string): Promise<Surface | null> {
     }, 1000)
   })
   if (!painted) return null
-  const dialog = document.querySelector('dialog[data-chat-app-snapshot]:modal')
-  const container = dialog?.querySelector('[data-snapshot-request]')
+  const marked = document.querySelectorAll('[data-snapshot-request]')
+  const container = marked.length === 1 ? marked[0] : null
   if (!container || container.getAttribute('data-snapshot-request') !== requestId) return null
+  if (container.querySelectorAll('iframe').length !== 1) return null
   const iframe = container.querySelector('iframe')
   if (
     !iframe?.contentWindow ||
@@ -45,14 +46,10 @@ async function measureSurface(requestId: string): Promise<Surface | null> {
   const { left, top, right, bottom } = iframe.getBoundingClientRect()
   if (left < 0 || top < 0 || right > innerWidth || bottom > innerHeight) return null
 
-  // The dialog is the top-layer host and the iframe is its only painted child
-  // in this region. Reject clipping/transforms and check the hit-test edges and
-  // interior (e.g. another modal or an active picker covering the frame).
-  if (
-    container.querySelectorAll('*').length !== 2 ||
-    document.querySelectorAll(':modal').length !== 1
-  )
-    return null
+  // The iframe is the only frame of the page beside the chat. Reject a modal
+  // over it, clipping and transforms, and check the hit-test edges and
+  // interior (e.g. a popover or an active picker covering the frame).
+  if (document.querySelectorAll(':modal').length !== 0) return null
   for (let node: Element | null = iframe; node; node = node.parentElement) {
     const style = getComputedStyle(node)
     if (
@@ -69,7 +66,7 @@ async function measureSurface(requestId: string): Promise<Surface | null> {
       (style.overflowY !== 'visible' && (top < r.top || bottom > r.bottom))
     )
       return null
-    if (node === dialog) break
+    if (node === document.body) break
   }
   for (const x of [left + 0.5, (left + right) / 2, right - 0.5]) {
     for (const y of [top + 0.5, (top + bottom) / 2, bottom - 0.5]) {
@@ -208,10 +205,13 @@ export function registerAppSnapshotIpc(store: AuthStore): AppSnapshotIpc | undef
             wc.isDestroyed() ||
             !window.isVisible() ||
             window.isMinimized() ||
-            !window.isFocused() ||
             documentURL(wc.getURL()) !== shell
           )
             throw new Error('The app window is not visible.')
+          if (!window.isFocused())
+            throw new Error(
+              'Overseer needs to be the active window to take a picture. Click it and try again.',
+            )
           const { baseUrl, token } = store.read()
           if (!baseUrl || !token) throw new Error('Sign in before capturing the app.')
           const { width, height } = window.getContentBounds()

@@ -47,6 +47,7 @@ import {
 import { navIcon } from './navIcons'
 import ProjectManagerModal from '@ui/components/projects/ProjectManagerModal'
 import { assistantPath } from '@core/chats/assistantPath'
+import { usePagePointing } from './pagePointing'
 
 type Props = {
   projectId?: string
@@ -94,7 +95,8 @@ export default function Sidebar({
   const location = useLocation()
   const { settings, setUserPreferences } = useAppSettings()
   const userCollapsed = settings.userPreferences.sidebarCollapsed === true
-  const collapsed = userCollapsed
+  const pointing = usePagePointing()
+  const collapsed = userCollapsed || pointing
   const { projects, activeProjectId: chosenProjectId } = useProjects()
   const activeProjectId = projectId ?? chosenProjectId
   const requestLeave = useRequestLeave()

@@ -50,7 +50,7 @@ if (APP_SNAPSHOT_ENABLED && process.contextIsolated && process.isMainFrame) {
         event.isTrusted &&
         button &&
         !button.disabled &&
-        button.closest('dialog[data-chat-app-snapshot]:modal [data-app-capture-ready]')
+        button.closest('[data-app-pointing], [data-app-capture]')
           ? event
           : undefined
     },

@@ -52,6 +52,7 @@ import EventNotifier from '@ui/components/shell/EventNotifier'
 import DeepLinkOpener from '@ui/components/shell/DeepLinkOpener'
 import { ScreenErrorBoundary } from 'thefactory-ui/web'
 import Sidebar from '@ui/components/shell/Sidebar'
+import { PagePointingProvider } from '@ui/components/shell/PagePointingContext'
 import {
   ASSISTANT_NAV_DEF,
   EVIDENCE_REFERENCE_COPY,
@@ -160,12 +161,14 @@ function BackendGate(): React.JSX.Element {
                                                 <CommandMenu />
                                                 <SignInSessionHost opener={SIGN_IN_OPENER} />
                                                 <ChatDropController />
-                                                <div className="flex h-full w-full flex-col">
-                                                  <DisconnectedBanner />
-                                                  <div className="min-h-0 flex-1">
-                                                    <Outlet />
+                                                <PagePointingProvider>
+                                                  <div className="flex h-full w-full flex-col">
+                                                    <DisconnectedBanner />
+                                                    <div className="min-h-0 flex-1">
+                                                      <Outlet />
+                                                    </div>
                                                   </div>
-                                                </div>
+                                                </PagePointingProvider>
                                               </IngestionProvider>
                                             </DataSourcesProvider>
                                           </EntitiesProvider>

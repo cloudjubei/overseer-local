@@ -13,6 +13,7 @@ import { assistantPath } from '@core/chats/assistantPath'
 import { getChatContext, getChatContextKey } from '@core/chats/chatKey'
 import ChatBodyForContext from '@ui/components/chat/ChatBodyForContext'
 import ChatHeaderConnected from '@ui/components/chat/ChatHeaderConnected'
+import { usePagePointing } from '@ui/components/shell/pagePointing'
 
 function readConversation(contextKey: string | undefined): ChatContext | undefined {
   if (!contextKey) return undefined
@@ -34,6 +35,7 @@ function readConversation(contextKey: string | undefined): ChatContext | undefin
 export default function AssistantView(): React.JSX.Element {
   const { contextKey } = useParams<{ contextKey?: string }>()
   const navigate = useNavigate()
+  const pointing = usePagePointing()
   const { isLoaded, loadError } = useChats()
   const seen = useChatsSeen()
   const open = useMemo(() => readConversation(contextKey), [contextKey])
@@ -63,7 +65,7 @@ export default function AssistantView(): React.JSX.Element {
   return (
     <div className="flex h-full w-full flex-row overflow-hidden">
       <aside
-        className="flex w-72 shrink-0 flex-col overflow-hidden border-r"
+        className={`w-72 shrink-0 flex-col overflow-hidden border-r ${pointing ? 'hidden' : 'flex'}`}
         style={{ borderColor: 'var(--border-subtle)', background: 'var(--surface-base)' }}
       >
         <AssistantConversationList

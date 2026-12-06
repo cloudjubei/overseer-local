@@ -1,7 +1,7 @@
 import { spawn, type ChildProcess } from 'node:child_process'
 import { once } from 'node:events'
 import { createInterface } from 'node:readline'
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { RouterLeaveGuard, ToastProvider } from 'thefactory-ui/web'
 import { afterAll, beforeAll, expect, it, vi } from 'vitest'
@@ -53,7 +53,12 @@ afterAll(async () => {
   }
 })
 
-it('isolates Show app launched from the docked chat and restores the regular App on close', async () => {
+async function pointAtApp(): Promise<void> {
+  fireEvent.click(await screen.findByRole('button', { name: 'Add' }))
+  fireEvent.click(screen.getByRole('menuitem', { name: /^Point at the app/ }))
+}
+
+it('asks the App tab before pointing at the app from the docked chat, and restores it on close', async () => {
   render(
     <MemoryRouter initialEntries={['/projects/thefactory-tools/app']}>
       <RouterLeaveGuard>
@@ -78,21 +83,22 @@ it('isolates Show app launched from the docked chat and restores the regular App
   post('chat.requestSidebar')
   fireEvent.click(await screen.findByRole('button', { name: 'Open chat' }))
   post('app.dirty', { dirty: true })
-  fireEvent.click(await screen.findByRole('button', { name: 'Show app' }))
+  await pointAtApp()
   expect(await screen.findByText('Unsaved changes')).toBeVisible()
   expect(document.querySelector('iframe')).toBe(regular)
-  expect(screen.queryByTitle('Project app')).not.toBeInTheDocument()
   fireEvent.click(screen.getByRole('button', { name: 'Leave' }))
-  const launched = await screen.findByTitle('Project app')
-  expect(launched.closest('dialog[data-chat-app-snapshot]')).not.toBeNull()
+  await waitFor(() =>
+    expect(screen.getByRole('button', { name: 'Stop pointing and close the page' })).toBeVisible(),
+  )
+  const launched = await screen.findByTitle('Project app view')
+  expect(launched).not.toBe(regular)
   expect(Array.from(document.querySelectorAll('iframe'))).toEqual([launched])
-  fireEvent.click(screen.getByRole('button', { name: 'Close app' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Stop pointing and close the page' }))
   await waitFor(() => expect(document.querySelectorAll('iframe')).toHaveLength(1))
-  expect(document.querySelector('iframe')?.closest('dialog')).toBeNull()
-  expect(screen.getByRole('button', { name: 'Show app' })).toBeVisible()
+  expect(screen.queryByRole('button', { name: 'Stop pointing and close the page' })).toBeNull()
 }, 15_000)
 
-it('sends only the retained edited pick to the launching chat at the fake CLI turn boundary', async () => {
+it('sends only the kept, edited pick to the chat that made it at the fake CLI turn boundary', async () => {
   // The list depends on a real HTTP read after the startup gate opens. Observe
   // that response before querying the UI, rather than polling through startup.
   let summariesLoaded!: () => void
@@ -124,8 +130,8 @@ it('sends only the retained edited pick to the launching chat at the fake CLI tu
     await summaries
     fireEvent.click(await screen.findByRole('button', { name: /App notes — first chat/ }))
     await screen.findByRole('heading', { name: 'App notes — first chat' })
-    fireEvent.click(screen.getByRole('button', { name: 'Show app' }))
-    const frame = (await screen.findByTitle('Project app')) as HTMLIFrameElement
+    await pointAtApp()
+    const frame = (await screen.findByTitle('Project app view')) as HTMLIFrameElement
     expect(new URL(frame.src).origin).toBe(fixture.url)
     const page = await fetch(frame.src)
     expect(page.ok).toBe(true)
@@ -160,7 +166,6 @@ it('sends only the retained edited pick to the launching chat at the fake CLI tu
         addEventListener: bridgeEvents.addEventListener.bind(bridgeEvents),
       })
       fireEvent.load(frame)
-      expect(screen.getByText('Pick elements to comment in your chat')).toBeVisible()
       const status = appDocument.getElementById('release-status')!
       const owner = appDocument.getElementById('review-owner')!
       fireEvent.click(status, { shiftKey: true })
@@ -171,7 +176,11 @@ it('sends only the retained edited pick to the launching chat at the fake CLI tu
         }),
         '*',
       )
-      expect(screen.getByRole('button', { name: 'Stop picking' })).toBeVisible()
+      fireEvent.click(
+        within(await screen.findByRole('dialog', { name: /^Pick 1/ })).getByRole('button', {
+          name: 'Add to message',
+        }),
+      )
       fireEvent.pointerOver(owner)
       fireEvent.click(owner)
       expect(toHost).toHaveBeenCalledWith(
@@ -181,27 +190,27 @@ it('sends only the retained edited pick to the launching chat at the fake CLI tu
         }),
         '*',
       )
-      expect(screen.getByRole('button', { name: 'Pick element' })).toBeVisible()
-      expect(screen.queryByText('Pick elements to comment in your chat')).not.toBeInTheDocument()
-      toHost.mockClear()
-      fireEvent.click(owner)
-      expect(toHost).not.toHaveBeenCalled()
+      fireEvent.click(
+        within(await screen.findByRole('dialog', { name: /^Pick 2/ })).getByRole('button', {
+          name: 'Add to message',
+        }),
+      )
     } finally {
       toApp.mockRestore()
     }
-    fireEvent.click(screen.getByRole('button', { name: 'Close app' }))
-    expect(screen.getAllByRole('textbox', { name: /Comment on app selection/ })).toHaveLength(2)
-    fireEvent.change(screen.getByRole('textbox', { name: 'Comment on app selection 1' }), {
+    fireEvent.click(screen.getByRole('button', { name: 'Stop pointing and close the page' }))
+    expect(screen.getAllByRole('textbox', { name: /^Note \d+ for the agent$/ })).toHaveLength(2)
+    fireEvent.change(screen.getByRole('textbox', { name: 'Note 1 for the agent' }), {
       target: { value: 'Check this status' },
     })
-    fireEvent.click(screen.getByRole('button', { name: 'Remove app selection 2' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Remove note 2' }))
     fireEvent.click(screen.getByRole('button', { name: /App notes — second chat/ }))
     expect(screen.getByRole('heading', { name: 'App notes — second chat' })).toBeVisible()
     expect(
-      screen.queryByRole('textbox', { name: /Comment on app selection/ }),
+      screen.queryByRole('textbox', { name: /^Note \d+ for the agent$/ }),
     ).not.toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: /App notes — first chat/ }))
-    expect(screen.getByRole('textbox', { name: 'Comment on app selection 1' })).toHaveValue(
+    expect(screen.getByRole('textbox', { name: 'Note 1 for the agent' })).toHaveValue(
       'Check this status',
     )
     expect(screen.getByRole('textbox', { name: 'Message input' })).toHaveValue('')
@@ -235,7 +244,7 @@ it('sends only the retained edited pick to the launching chat at the fake CLI tu
     await waitFor(() => {
       expect(screen.queryByRole('button', { name: 'Stop response' })).not.toBeInTheDocument()
       expect(
-        screen.queryByRole('textbox', { name: /Comment on app selection/ }),
+        screen.queryByRole('textbox', { name: /^Note \d+ for the agent$/ }),
       ).not.toBeInTheDocument()
     })
   } finally {

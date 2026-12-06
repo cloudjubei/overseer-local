@@ -60,16 +60,18 @@ describe('app snapshot preload', () => {
     ])
   })
 
-  it('requests and spends a permit only inside a trusted Capture click dispatch', async () => {
+  it('requests and spends a permit only inside a trusted click on the pointing bar or the Capture layer', async () => {
     const listen = vi.fn()
     vi.stubGlobal('window', { addEventListener: listen })
     vi.stubGlobal('navigator', { userActivation: { isActive: true } })
     const service = (await loadPreload())!
     const button = document.createElement('button')
-    // jsdom has no modal top layer or trusted input. Supply the isolated-world
-    // listener's observations here; real input remains an Electron proof item.
+    // jsdom has no trusted input. Supply the isolated-world listener's
+    // observations here; real input remains an Electron proof item.
     vi.spyOn(button, 'closest').mockImplementation((selector) =>
-      selector === 'button' || selector.includes('data-app-capture-ready') ? button : null,
+      selector === 'button' || selector === '[data-app-pointing], [data-app-capture]'
+        ? button
+        : null,
     )
     const click = listen.mock.calls.find(([name]) => name === 'click')?.[1]
     await expect(service.capture('request')).rejects.toThrow('Press Capture')

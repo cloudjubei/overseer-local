@@ -1,12 +1,4 @@
-import {
-  useCallback,
-  useEffect,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-  type ReactNode,
-} from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useNavigateToResource } from '@ui/hooks/useNavigateToResource'
 import { useNavigateToGroupRun } from '@ui/hooks/useNavigateToGroupRun'
 import { useLinkedChatActivity } from '@ui/hooks/useLinkedChatActivity'
@@ -62,6 +54,7 @@ import {
 import { useProcessRun, useProcessRuns } from 'thefactory-ui/headless'
 import { useActiveProject } from 'thefactory-ui/headless'
 import { getChatContext, getChatContextKey } from '@core/chats/chatKey'
+import { canPointFromChat } from '@core/chats/chatPointing'
 import { fetchAttachmentPreviewUrl } from '@core/chats/attachmentPreviewUrl'
 import { useAuth } from '@core/contexts/AuthContext'
 import { markChatSeen } from '@core/notifications/useBadgeCounts'
@@ -70,8 +63,7 @@ import { Button, StartWorkDialog } from 'thefactory-ui/web'
 import { useFeatureRequestStart, useProjectWorkLaunch } from 'thefactory-ui/headless'
 import { getToolHeaderPath, renderToolCall } from './ToolCall/renderers'
 import FeatureRequestFullModal from './FeatureRequestFullModal'
-import ChatAppSnapshotDialog from './ChatAppSnapshotDialog'
-import { setDraftAppNotes, type AppNote } from 'thefactory-ui/headless'
+import ChatPointing, { type ChatPointingComposer } from './ChatPointing'
 import { renderLaunchModelChip } from '@ui/components/agents/RunModelChipConnected'
 
 export type ChatBodyForContextProps = {
@@ -116,8 +108,6 @@ export default function ChatBodyForContext({
     abortChat,
     deleteLastMessage,
     getEffectiveChatSettings,
-    getDraftState,
-    updateDraftState,
   } = useChats()
   const { cancelRun } = useAgents()
   const { paths, files } = useFiles()
@@ -395,80 +385,19 @@ export default function ChatBodyForContext({
     [context, composer.videoMarks, settingsOwnerPath, navigate],
   )
   const { token, baseUrl, unauthorized } = useAuth()
-  const [appLaunch, setAppLaunch] = useState<{
-    owner: typeof context
-    token: typeof token
-    baseUrl: typeof baseUrl
-  } | null>(null)
   const reviewSlot = useReviewChatSlot(contextKey)
   const ownRun = useProcessRun(composerRunIdOfChat(contextKey))
   const plainComposer =
     reviewSlot.kind !== 'reply' && composerMessageRoute(grants, ownRun.run).kind === 'send'
-  const appOwner = appLaunch?.owner
-  const offerApp =
-    !!context.projectId &&
-    project?.id === context.projectId &&
-    project.metadata?.hasApp === true &&
+  const canPoint =
+    canPointFromChat(context) &&
+    !onBackToPipeline &&
     !!token &&
     !unauthorized &&
     !requestReadOnly &&
     !awaitingFeatureRequest &&
-    !isAgentRunChat &&
-    context.type !== 'AGENT_RUN_TASK' &&
     plainComposer &&
     !chatClosure(chat).locked
-  const launchApp = useCallback(() => {
-    if (offerApp) setAppLaunch({ owner: { ...context }, token, baseUrl })
-  }, [offerApp, context, token, baseUrl])
-  const currentLaunch = useRef<typeof launchApp | null>(null)
-  useLayoutEffect(() => {
-    currentLaunch.current = launchApp
-    return () => {
-      currentLaunch.current = null
-    }
-  }, [launchApp])
-  const showApp = (): void => {
-    if (!appHost) return launchApp()
-    appHost.requestOpen(() => {
-      if (currentLaunch.current === launchApp) launchApp()
-    })
-  }
-  const appIsOpen =
-    offerApp &&
-    appLaunch &&
-    appLaunch.token === token &&
-    appLaunch.baseUrl === baseUrl &&
-    getChatContextKey(appLaunch.owner) === contextKey
-  const liveAppLaunch = useRef<typeof appLaunch>(null)
-  useLayoutEffect(() => {
-    liveAppLaunch.current = appIsOpen ? appLaunch : null
-    if (appLaunch && !appIsOpen) setAppLaunch(null)
-    return () => {
-      liveAppLaunch.current = null
-    }
-  }, [appLaunch, appIsOpen])
-  const hasOpenApp = !!appIsOpen
-  const setHostOpen = appHost?.setOpen
-  useLayoutEffect(() => {
-    if (!hasOpenApp || !setHostOpen) return
-    setHostOpen(true)
-    return () => setHostOpen(false)
-  }, [hasOpenApp, setHostOpen])
-  const closeApp = (): void => {
-    if (liveAppLaunch.current !== appLaunch) return
-    liveAppLaunch.current = null
-    setAppLaunch(null)
-  }
-  const addAppNote = (note: AppNote): void => {
-    if (!appOwner || liveAppLaunch.current !== appLaunch || note.projectId !== appOwner.projectId)
-      return
-    updateDraftState(appOwner, (prev) => {
-      const notes = prev.appNotes ?? []
-      return notes.some(({ id }) => id === note.id)
-        ? prev
-        : setDraftAppNotes(prev, [...notes, note])
-    })
-  }
   const getAttachmentPreviewUrl = useCallback(
     (path: string) =>
       baseUrl
@@ -639,7 +568,7 @@ export default function ChatBodyForContext({
     </>
   ) : undefined
 
-  return (
+  const body = (pointing: ChatPointingComposer, agentShare: ReactNode): React.JSX.Element => (
     <>
       {/* Keep the live region mounted before the outcome arrives, independent of the composer slot. */}
       {isFeatureRequestChat && (
@@ -653,6 +582,7 @@ export default function ChatBodyForContext({
         {...(context.groupId ? { groupId: context.groupId } : {})}
         historyLocked={chatClosure(chat).locked}
         header={header}
+        agentShare={agentShare}
         sendError={liveState.sendError ? { message: liveState.sendError.message } : null}
         messages={messagesWithSystem}
         messagesLoading={messagesLoading}
@@ -779,23 +709,25 @@ export default function ChatBodyForContext({
           clearOnSend: !plainComposer || !composer.appNotes?.length,
           appNotes: plainComposer ? composer.appNotes : undefined,
           onChangeAppNotes: plainComposer ? composer.setAppNotes : undefined,
-          onShowApp: offerApp ? showApp : undefined,
+          ...pointing,
         }}
       />
-      {appIsOpen && appOwner?.projectId && (
-        <ChatAppSnapshotDialog
-          key={contextKey}
-          context={appOwner}
-          projectId={appOwner.projectId}
-          onClose={closeApp}
-          addNote={addAppNote}
-          noteIds={() => (getDraftState(appOwner).appNotes ?? []).map((note) => note.id)}
-        />
-      )}
       <FeatureRequestFullModal
         requestId={fullRequestId}
         onClose={() => setFullRequestId(undefined)}
       />
     </>
+  )
+  return (
+    <ChatPointing
+      context={context}
+      enabled={canPoint}
+      notes={plainComposer ? (composer.appNotes ?? []) : []}
+      onChangeNotes={composer.setAppNotes}
+      messages={chat?.messages ?? []}
+      {...(appHost ? { appHost } : {})}
+    >
+      {body}
+    </ChatPointing>
   )
 }

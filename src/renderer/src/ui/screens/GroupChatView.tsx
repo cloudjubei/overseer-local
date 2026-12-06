@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
-import { ChatList, ListDetailSplit } from 'thefactory-ui/web'
+import { ChatList } from 'thefactory-ui/web'
 import type { ChatContext, ChatContextGroup } from 'thefactory-ui/headless/api'
 import { useChats } from 'thefactory-ui/headless'
 import { useProjectsGroups } from 'thefactory-ui/headless'
@@ -10,6 +10,7 @@ import ChatBodyForContext from '@ui/components/chat/ChatBodyForContext'
 import ChatHeaderConnected from '@ui/components/chat/ChatHeaderConnected'
 import { ChatTopicCreateModalConnected as ChatTopicCreateModal } from 'thefactory-ui/web'
 import { LoadingScreen } from 'thefactory-ui/web'
+import { usePagePointing } from '@ui/components/shell/pagePointing'
 
 const LAST_SELECTED_PREFIX = 'group-chat-last-selected-context'
 const LAST_OPENED_PREFIX = 'group-chat-last-opened'
@@ -83,6 +84,7 @@ function lastOpenedFor(
 export default function GroupChatView(): React.JSX.Element {
   const { groupId, contextKey } = useParams<{ groupId: string; contextKey?: string }>()
   const navigate = useNavigate()
+  const pointing = usePagePointing()
   const { groups } = useProjectsGroups()
   const { isLoaded, loadError, chats } = useChats()
 
@@ -177,9 +179,12 @@ export default function GroupChatView(): React.JSX.Element {
   )
 
   return (
-    <ListDetailSplit
-      list={
-        listScope ? (
+    <div className="flex h-full w-full flex-row overflow-hidden">
+      <aside
+        className={`hidden w-72 shrink-0 flex-col overflow-hidden border-r ${pointing ? '' : 'md:flex'}`}
+        style={{ borderColor: 'var(--border-subtle)', background: 'var(--surface-base)' }}
+      >
+        {listScope ? (
           <ChatList
             scope={listScope}
             groupName={group.title}
@@ -187,14 +192,15 @@ export default function GroupChatView(): React.JSX.Element {
             onOpen={onOpenListed}
             onNewChat={() => setTopicModalOpen(true)}
           />
-        ) : null
-      }
-    >
-      <ChatBodyForContext
-        context={activeContext}
-        header={header}
-        inputProps={{ autoFocus: true }}
-      />
+        ) : null}
+      </aside>
+      <div className="relative flex min-w-0 flex-1 flex-col overflow-hidden">
+        <ChatBodyForContext
+          context={activeContext}
+          header={header}
+          inputProps={{ autoFocus: true }}
+        />
+      </div>
 
       <ChatTopicCreateModal
         isOpen={topicModalOpen}
@@ -205,6 +211,6 @@ export default function GroupChatView(): React.JSX.Element {
           onSelectContext(c.context)
         }}
       />
-    </ListDetailSplit>
+    </div>
   )
 }

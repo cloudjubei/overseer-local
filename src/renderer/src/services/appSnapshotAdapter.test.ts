@@ -168,4 +168,17 @@ describe('chat app screenshot draft', () => {
     f.open()
     await vi.waitFor(() => expect(f.draft.getSnapshot().phase).toBe('preview'))
   })
+
+  it('says why the shell refused in its own words, without the IPC wrapping', async () => {
+    const f = fixture()
+    f.service.capture.mockRejectedValueOnce(
+      new Error(
+        "Error invoking remote method 'app-snapshot:capture': Error: The app window is not visible.",
+      ),
+    )
+    f.open()
+    await vi.waitFor(() =>
+      expect(f.draft.getSnapshot().error).toBe('The app window is not visible.'),
+    )
+  })
 })

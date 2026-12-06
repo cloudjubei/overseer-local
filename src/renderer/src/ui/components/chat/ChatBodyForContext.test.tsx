@@ -7,6 +7,7 @@ import type { ChatContext } from 'thefactory-ui/headless/api'
 import type { ChatBodyProps } from 'thefactory-ui/web'
 import type { AppNote } from 'thefactory-ui/headless'
 import ChatBodyForContext from './ChatBodyForContext'
+import type { ChatPointingComposer, ChatPointingProps } from './ChatPointing'
 
 const work = vi.hoisted(() => ({
   processStatus: 'running',
@@ -25,7 +26,7 @@ const work = vi.hoisted(() => ({
   abort: vi.fn(),
   appAuth: undefined as string | undefined,
   drafts: new Map<string, { appNotes?: AppNote[] }>(),
-  addNote: undefined as ((note: AppNote) => void) | undefined,
+  pointing: undefined as ChatPointingProps | undefined,
   messageRoute: 'send',
   sendResult: vi.fn(),
 }))
@@ -71,15 +72,13 @@ vi.mock('react-router-dom', () => ({ useNavigate: () => vi.fn() }))
 vi.mock('@ui/hooks/useNavigateToResource', () => ({ useNavigateToResource: () => vi.fn() }))
 vi.mock('@ui/hooks/useNavigateToGroupRun', () => ({ useNavigateToGroupRun: () => vi.fn() }))
 vi.mock('@core/contexts/AuthContext', () => ({ useAuth: () => ({ token: work.appAuth }) }))
-vi.mock('./ChatAppSnapshotDialog', () => ({
-  default: ({ context, addNote }: { context: ChatContext; addNote: (note: AppNote) => void }) => {
-    work.addNote = addNote
-    return (
-      <div aria-label="App for this chat" role="dialog">
-        <span>{getChatContextKey(context)}</span>
-        <button onClick={() => addNote(snapshotNote)}>Confirm snapshot</button>
-      </div>
-    )
+vi.mock('./ChatPointing', () => ({
+  default: (props: ChatPointingProps) => {
+    work.pointing = props
+    const composer: ChatPointingComposer = props.enabled
+      ? { onPointAtApp: vi.fn(), appName: 'Receiver app', onOpenWebsite: vi.fn() }
+      : {}
+    return props.children(composer, null)
   },
 }))
 vi.mock('@core/notifications/useBadgeCounts', () => ({ markChatSeen: vi.fn() }))
@@ -101,6 +100,7 @@ vi.mock('thefactory-ui/headless', () => ({
   featureRequestChatContext: vi.fn(),
   composerMessageRoute: () => ({ kind: work.messageRoute }),
   useReviewChatSlot: () => ({}),
+  composerRunIdOfChat: () => undefined,
   useAgents: () => ({}),
   useChatComposer: (owner: ChatContext) => ({
     attachments: [],
@@ -186,7 +186,7 @@ vi.mock('thefactory-ui/headless', () => ({
   buildChatPromptVariables: vi.fn(),
   formatChatTitle: vi.fn(),
   useProjects: () => ({ projects: [] }),
-  useProjectsGroups: () => ({}),
+  useProjectsGroups: () => ({ getGroupById: () => undefined }),
   useReferences: () => ({ canonicalize: (text: string) => text }),
   useStories: () => ({}),
   useProcessRun: (id?: string) => ({
@@ -207,6 +207,7 @@ vi.mock('thefactory-ui/headless', () => ({
 vi.mock('thefactory-ui/web', () => ({
   ChatBody: (props: ChatBodyProps) => (
     <>
+      {props.header}
       {props.messages.map((message) => (
         <p key={String(message.content)}>{String(message.content)}</p>
       ))}
@@ -215,8 +216,10 @@ vi.mock('thefactory-ui/web', () => ({
       {props.canSend && <button>Send</button>}
       {props.pendingQueue && <button>Send queued messages</button>}
       <button onClick={() => void props.onSend('Follow up', [])}>Invoke send callback</button>
-      {props.inputProps?.onShowApp && (
-        <button onClick={props.inputProps.onShowApp}>Show app</button>
+      {props.inputProps?.onPointAtApp && (
+        <button onClick={() => props.inputProps?.onPointAtApp?.()}>
+          Point at {props.inputProps.appName}
+        </button>
       )}
       {props.inputProps?.appNotes?.length ? (
         <button
@@ -272,7 +275,7 @@ describe('Feature-request chat read-only cancellation', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     work.drafts.clear()
-    work.addNote = undefined
+    work.pointing = undefined
     work.messageRoute = 'send'
     work.send.mockReset()
     work.appAuth = undefined
@@ -285,28 +288,29 @@ describe('Feature-request chat read-only cancellation', () => {
     work.readCliRuns.mockReset().mockResolvedValue({ data: [] })
   })
 
-  it('retains a confirmed app note only in the launching chat and forwards it on explicit send', () => {
+  it('keeps a note made by pointing in the chat that made it, and forwards it on explicit send', () => {
     work.appAuth = 'first-test-session'
     work.processStatus = 'idle'
     const first: ChatContext = { type: 'PROJECT_TOPIC', projectId: 'receiver', topicId: 'first' }
     const second: ChatContext = { ...first, topicId: 'second' }
     const { rerender } = render(<ChatBodyForContext context={first} />)
-    fireEvent.click(screen.getByRole('button', { name: 'Show app' }))
-    fireEvent.click(screen.getByRole('button', { name: 'Confirm snapshot' }))
+    expect(screen.getByRole('button', { name: 'Point at Receiver app' })).toBeVisible()
+    act(() => work.pointing?.onChangeNotes([snapshotNote]))
     expect(work.send).not.toHaveBeenCalled()
     expect(work.drafts.get(getChatContextKey(first))?.appNotes).toEqual([snapshotNote])
 
     rerender(<ChatBodyForContext context={second} />)
-    expect(screen.queryByRole('dialog', { name: 'App for this chat' })).not.toBeInTheDocument()
+    expect(work.pointing?.notes).toEqual([])
     expect(screen.queryByRole('button', { name: 'Send with snapshot' })).not.toBeInTheDocument()
     rerender(<ChatBodyForContext context={first} />)
+    expect(work.pointing?.notes).toEqual([snapshotNote])
     fireEvent.click(screen.getByRole('button', { name: 'Send with snapshot' }))
     expect(work.send).toHaveBeenCalledExactlyOnceWith('Review this', [], {
       appNotes: [snapshotNote],
     })
   })
 
-  it('rejects a stale launch and does not clear new picks on a later send result', async () => {
+  it('keeps notes through a failed send and a newer note through a slow one', async () => {
     work.appAuth = 'test-session'
     work.processStatus = 'idle'
     const first: ChatContext = { type: 'PROJECT_TOPIC', projectId: 'receiver', topicId: 'first' }
@@ -319,15 +323,7 @@ describe('Feature-request chat read-only cancellation', () => {
       comment: 'Check this status',
     }
     const { rerender } = render(<ChatBodyForContext context={first} />)
-    fireEvent.click(screen.getByRole('button', { name: 'Show app' }))
-    const stalePick = work.addNote!
-    act(() => stalePick(picked))
-    rerender(<ChatBodyForContext context={second} />)
-    fireEvent.click(screen.getByRole('button', { name: 'Show app' }))
-    act(() => stalePick({ ...picked, id: 'stale' }))
-    expect(work.drafts.get(firstKey)?.appNotes).toEqual([picked])
-    expect(work.drafts.has(getChatContextKey(second))).toBe(false)
-
+    act(() => work.pointing?.onChangeNotes([picked]))
     rerender(<ChatBodyForContext context={first} />)
     work.send.mockResolvedValueOnce(false)
     fireEvent.click(screen.getByRole('button', { name: 'Send notes only' }))
@@ -338,9 +334,8 @@ describe('Feature-request chat read-only cancellation', () => {
     let complete!: (sent: boolean) => void
     work.send.mockImplementationOnce(() => new Promise<boolean>((resolve) => (complete = resolve)))
     fireEvent.click(screen.getByRole('button', { name: 'Send notes only' }))
-    fireEvent.click(screen.getByRole('button', { name: 'Show app' }))
     const later = { ...picked, id: 'later' }
-    act(() => work.addNote?.(later))
+    act(() => work.pointing?.onChangeNotes([...(work.pointing?.notes ?? []), later]))
     rerender(<ChatBodyForContext context={second} />)
     await act(async () => complete(true))
     expect(work.sendResult).toHaveBeenLastCalledWith(true)
@@ -349,22 +344,22 @@ describe('Feature-request chat read-only cancellation', () => {
 
     work.messageRoute = 'decision-note'
     rerender(<ChatBodyForContext context={first} />)
-    expect(screen.queryByRole('button', { name: 'Show app' })).not.toBeInTheDocument()
+    expect(work.pointing?.enabled).toBe(false)
+    expect(work.pointing?.notes).toEqual([])
+    expect(screen.queryByRole('button', { name: /^Point at/ })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Send notes only' })).not.toBeInTheDocument()
     expect(work.drafts.get(firstKey)?.appNotes).toContainEqual(later)
   })
 
-  it('closes the launched app on an authenticated session change', () => {
-    work.appAuth = 'first-test-session'
+  it('offers no pointing without a signed-in session', () => {
+    work.appAuth = undefined
     work.processStatus = 'idle'
-    const owner: ChatContext = { type: 'PROJECT_TOPIC', projectId: 'receiver', topicId: 'first' }
-    const { rerender } = render(<ChatBodyForContext context={owner} />)
-    fireEvent.click(screen.getByRole('button', { name: 'Show app' }))
-    expect(screen.getByRole('dialog', { name: 'App for this chat' })).toBeVisible()
-    work.appAuth = 'second-test-session'
-    rerender(<ChatBodyForContext context={owner} />)
-    expect(screen.queryByRole('dialog', { name: 'App for this chat' })).not.toBeInTheDocument()
-    expect(work.send).not.toHaveBeenCalled()
+    render(
+      <ChatBodyForContext
+        context={{ type: 'PROJECT_TOPIC', projectId: 'receiver', topicId: 'a' }}
+      />,
+    )
+    expect(work.pointing?.enabled).toBe(false)
   })
 
   it('preserves the idle request transcript until its linked process stops', async () => {
@@ -624,5 +619,73 @@ describe('Feature-request chat read-only cancellation', () => {
     await act(async () => {})
     expect(screen.getByText('Review what happened in the full request.')).toBeVisible()
     expect(screen.queryByText(/Start again/)).not.toBeInTheDocument()
+  })
+})
+
+describe('Pointing at a page from the chat', () => {
+  beforeEach(() => {
+    work.pointing = undefined
+    work.messageRoute = 'send'
+    work.appAuth = 'test-session'
+    work.processStatus = 'idle'
+    work.requestStatus = 'in_progress'
+    work.retryable = true
+    work.chatContextId = undefined
+    work.readTurn.mockReset().mockResolvedValue({ data: { active: false } })
+    work.readCliRuns.mockReset().mockResolvedValue({ data: [] })
+    work.listRequests.mockReset().mockResolvedValue({ data: [] })
+  })
+
+  it('offers it in a project chat, with the chat’s own header', () => {
+    const chat: ChatContext = { type: 'PROJECT_TOPIC', projectId: 'receiver', topicId: 'pricing' }
+    render(<ChatBodyForContext context={chat} header={<h2>Pricing</h2>} />)
+    expect(work.pointing).toMatchObject({ context: chat, enabled: true })
+    expect(screen.getByRole('heading', { name: 'Pricing' })).toBeVisible()
+    expect(screen.getByRole('button', { name: 'Point at Receiver app' })).toBeVisible()
+  })
+
+  it('offers it in a group chat, which chooses its project', () => {
+    render(<ChatBodyForContext context={{ type: 'GROUP', groupId: 'g' }} />)
+    expect(work.pointing?.enabled).toBe(true)
+  })
+
+  it('offers none in a feature-request chat', () => {
+    render(<ChatBodyForContext context={context} />)
+    expect(work.pointing?.enabled).toBe(false)
+  })
+
+  it('offers none in an agent-run chat', () => {
+    render(
+      <ChatBodyForContext
+        context={{
+          type: 'AGENT_RUN_STORY',
+          projectId: 'receiver',
+          storyId: 'story',
+          agentRunId: 'agent',
+        }}
+      />,
+    )
+    expect(work.pointing?.enabled).toBe(false)
+  })
+
+  it('offers none in a process run’s chat shown in its pipeline', () => {
+    render(
+      <ChatBodyForContext
+        context={{ type: 'PROJECT_TOPIC', projectId: 'receiver', topicId: 'step' }}
+        onBackToPipeline={vi.fn()}
+      />,
+    )
+    expect(work.pointing?.enabled).toBe(false)
+  })
+
+  it('hands the App tab’s guard on to pointing', () => {
+    const appHost = { requestOpen: vi.fn(), setOpen: vi.fn() }
+    render(
+      <ChatBodyForContext
+        context={{ type: 'PROJECT_TOPIC', projectId: 'receiver', topicId: 'a' }}
+        appHost={appHost}
+      />,
+    )
+    expect(work.pointing?.appHost).toBe(appHost)
   })
 })

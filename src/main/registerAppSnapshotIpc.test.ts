@@ -210,6 +210,10 @@ describe('app snapshot IPC', () => {
     await expect(captureFromPreload()).rejects.toThrow('visible')
     win.isMinimized.mockReturnValueOnce(true)
     await expect(captureFromPreload()).rejects.toThrow('visible')
+    win.isFocused.mockReturnValueOnce(false)
+    await expect(captureFromPreload()).rejects.toThrow(
+      'Overseer needs to be the active window to take a picture. Click it and try again.',
+    )
     read.mockReturnValueOnce({ baseUrl: 'https://fixture.test', token: null })
     await expect(captureFromPreload()).rejects.toThrow('Sign in')
     wc.mainFrame.frames[0].url = 'https://redirect.test/'

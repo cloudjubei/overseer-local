@@ -34,6 +34,7 @@ const sendTurn = '/api/v1/completions/send-chat-with-cli'
 const appView = `/api/v1/projects/${fixtureProject}/view`
 const viewToken = randomUUID()
 let lastTurn = null
+const attachments = new Map()
 const json = (res, status, body) => {
   res.writeHead(status, { 'Content-Type': 'application/json' }).end(JSON.stringify(body))
 }
@@ -69,6 +70,21 @@ const server = createServer(async (req, res) => {
       token: viewToken,
       expiresAt: new Date(Date.now() + 3_600_000).toISOString(),
     })
+  }
+  if (pathname === `/api/v1/projects/${fixtureProject}/chat-attachments` && req.method === 'POST') {
+    if (req.headers.authorization !== `Bearer ${token}`) return json(res, 401, {})
+    const chunks = []
+    for await (const chunk of req) chunks.push(chunk)
+    const path = `.factory/attachments/${randomUUID()}/${url.searchParams.get('name') || 'picture.png'}`
+    attachments.set(path, Buffer.concat(chunks))
+    return json(res, 200, { path })
+  }
+  if (pathname === '/api/v1/chat-attachments/raw' && req.method === 'GET') {
+    if (req.headers.authorization !== `Bearer ${token}`) return json(res, 401, {})
+    const bytes = attachments.get(url.searchParams.get('path'))
+    if (!bytes) return json(res, 404, { error: 'No attachment in this chat.' })
+    res.writeHead(200, { 'Content-Type': 'image/png', 'Cache-Control': 'no-store' }).end(bytes)
+    return
   }
   if (pathname === '/fixture/last-app-note-turn' && req.method === 'GET') {
     if (req.headers.authorization !== `Bearer ${token}`) return json(res, 401, {})

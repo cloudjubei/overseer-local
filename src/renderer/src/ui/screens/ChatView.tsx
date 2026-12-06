@@ -11,6 +11,7 @@ import ChatBodyForContext from '@ui/components/chat/ChatBodyForContext'
 import ChatHeaderConnected from '@ui/components/chat/ChatHeaderConnected'
 import { ChatTopicCreateModalConnected as ChatTopicCreateModal } from 'thefactory-ui/web'
 import { LoadingScreen } from 'thefactory-ui/web'
+import { usePagePointing } from '@ui/components/shell/pagePointing'
 
 const LAST_SELECTED_KEY = 'chat-last-selected-context'
 const LAST_OPENED_PREFIX = 'chat-last-opened'
@@ -73,6 +74,7 @@ export default function ChatView(): React.JSX.Element {
   const { projectId } = useActiveProject()
   const params = useParams<{ projectId: string; contextKey?: string }>()
   const navigate = useNavigate()
+  const pointing = usePagePointing()
   const { isLoaded, loadError, projectChat, chats, getChat } = useChats()
   const { rateRun } = useAgents()
 
@@ -181,7 +183,7 @@ export default function ChatView(): React.JSX.Element {
   return (
     <div className="flex flex-row w-full h-full overflow-hidden">
       <aside
-        className="flex w-72 shrink-0 flex-col overflow-hidden border-r"
+        className={`w-72 shrink-0 flex-col overflow-hidden border-r ${pointing ? 'hidden' : 'flex'}`}
         style={{ borderColor: 'var(--border-subtle)', background: 'var(--surface-base)' }}
       >
         {listScope ? (

@@ -7,6 +7,14 @@ const pngFile = (blob: Blob): { name: string; size: number; blob: Blob } => ({
   blob,
 })
 
+const IPC_WRAPPING = /^Error invoking remote method '[^']+': (?:Error: )?/
+
+function shellRefusal(error: unknown): unknown {
+  return error instanceof Error && IPC_WRAPPING.test(error.message)
+    ? new Error(error.message.replace(IPC_WRAPPING, ''))
+    : error
+}
+
 export function createAppSnapshotAdapter(
   service: AppSnapshotService,
   surface: () => HTMLElement | null,
@@ -26,7 +34,9 @@ export function createAppSnapshotAdapter(
       host.setAttribute('data-snapshot-request', id)
       signal.addEventListener('abort', abort, { once: true })
       try {
-        const { png, image, appViewport } = await service.capture(id)
+        const { png, image, appViewport } = await service.capture(id).catch((error: unknown) => {
+          throw shellRefusal(error)
+        })
         signal.throwIfAborted()
         if (surface() !== host || !host.isConnected) throw new Error('The chat app changed.')
         return {

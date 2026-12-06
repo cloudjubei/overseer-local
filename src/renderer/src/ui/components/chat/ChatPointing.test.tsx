@@ -1,0 +1,530 @@
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { useEffect, useRef, type ReactNode } from 'react'
+import { MemoryRouter } from 'react-router-dom'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import {
+  REMOTE_BROWSER_EMPTY_STATE,
+  useAppPointing,
+  useRemoteBrowser,
+  type AppNote,
+  type AppPagePointing,
+  type RemoteBrowserState,
+} from 'thefactory-ui/headless'
+import type { ChatContext } from 'thefactory-ui/headless/api'
+import { AppPointingBar, type ChatMessageLike } from 'thefactory-ui/web'
+import { IDLE_REMOTE_BROWSER_API } from '@core/chats/chatPointingConstants'
+import { PagePointingProvider } from '../shell/PagePointingContext'
+import { usePagePointing } from '../shell/pagePointing'
+import ChatPointing, { type ChatPointingComposer } from './ChatPointing'
+
+const { pages, upload } = vi.hoisted(() => ({
+  pages: [] as { kind: string; pointing: AppPagePointing; projectId?: string }[],
+  upload: vi.fn(async () => '.factory/attachments/chat/app-snapshot.png'),
+}))
+vi.mock('thefactory-ui/headless', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('thefactory-ui/headless')>()
+  return {
+    ...actual,
+    useProjects: () => ({
+      projects: [
+        { id: 'acme', title: 'Acme', metadata: { hasApp: true } },
+        {
+          id: 'tools',
+          title: 'Tools',
+          overrides: { title: 'The Tools' },
+          metadata: { appDir: 'app' },
+        },
+        { id: 'docs', title: 'Docs' },
+      ],
+    }),
+    useProjectsGroups: () => ({
+      getGroupById: (id: string) =>
+        id === 'g' ? { projects: ['acme', 'tools', 'docs'] } : undefined,
+    }),
+    useRemoteBrowser: vi.fn(),
+    useAppPointing: vi.fn((actual as typeof import('thefactory-ui/headless')).useAppPointing),
+    useProjectAppView: () => ({ url: 'http://app.test/', key: 0, error: null, refresh: vi.fn() }),
+    useProjectDataBridge: () => vi.fn(),
+    useChats: () => ({ uploadAttachment: upload }),
+  }
+})
+vi.mock('thefactory-ui/web', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('thefactory-ui/web')>()),
+  ProjectAppView: ({ pointing }: { pointing: AppPagePointing }) => {
+    pages.push({ kind: 'app', pointing })
+    return <section aria-label="App page" />
+  },
+  RemoteBrowserView: ({ pointing }: { pointing: AppPagePointing }) => {
+    pages.push({ kind: 'website', pointing })
+    return <section aria-label="Website page" />
+  },
+}))
+
+const PROJECT: ChatContext = { type: 'PROJECT_TOPIC', projectId: 'acme', topicId: 't' }
+const GROUP: ChatContext = { type: 'GROUP', groupId: 'g' }
+const OVERSEER: ChatContext = { type: 'GENERAL', timestamp: '1' }
+
+const chatMounts = vi.fn()
+let latest: ChatPointingComposer = {}
+
+function Chat({
+  composer,
+  agentShare,
+}: {
+  composer: ChatPointingComposer
+  agentShare: ReactNode
+}): React.JSX.Element {
+  latest = composer
+  const once = useRef(false)
+  useEffect(() => {
+    if (!once.current) chatMounts()
+    once.current = true
+  }, [])
+  return (
+    <div>
+      <h2>Chat header</h2>
+      {composer.onPointAtApp ? (
+        <button onClick={() => composer.onPointAtApp?.()}>Point at {composer.appName}</button>
+      ) : null}
+      {composer.onOpenWebsite ? (
+        <button onClick={() => composer.onOpenWebsite?.()}>Open a website</button>
+      ) : null}
+      {composer.pointing ? (
+        <AppPointingBar pointing={composer.pointing} share={composer.pointingShare} />
+      ) : null}
+      <section aria-label="Thread">{agentShare}</section>
+    </div>
+  )
+}
+
+function PointingFlag(): React.JSX.Element {
+  return <p>{usePagePointing() ? 'Shell folded' : 'Shell open'}</p>
+}
+
+function setBrowser(state: Partial<RemoteBrowserState> = {}): void {
+  vi.mocked(useRemoteBrowser).mockReturnValue({
+    state: { ...REMOTE_BROWSER_EMPTY_STATE, ...state },
+    store: {} as ReturnType<typeof useRemoteBrowser>['store'],
+  })
+}
+
+function mount({
+  context = PROJECT,
+  enabled = true,
+  notes = [],
+  messages = [],
+  onChangeNotes = vi.fn(),
+  appHost,
+}: {
+  context?: ChatContext
+  enabled?: boolean
+  notes?: AppNote[]
+  messages?: ChatMessageLike[]
+  onChangeNotes?: (notes: AppNote[]) => void
+  appHost?: { requestOpen: (open: () => void) => void; setOpen: (open: boolean) => void }
+} = {}): ReturnType<typeof render> & { switchTo: (ctx: ChatContext) => void } {
+  const ui = (ctx: ChatContext): React.JSX.Element => (
+    <MemoryRouter>
+      <PagePointingProvider>
+        <PointingFlag />
+        <ChatPointing
+          context={ctx}
+          enabled={enabled}
+          notes={notes}
+          onChangeNotes={onChangeNotes}
+          messages={messages}
+          {...(appHost ? { appHost } : {})}
+        >
+          {(composer, agentShare) => <Chat composer={composer} agentShare={agentShare} />}
+        </ChatPointing>
+      </PagePointingProvider>
+    </MemoryRouter>
+  )
+  const view = render(ui(context))
+  return { ...view, switchTo: (ctx: ChatContext) => view.rerender(ui(ctx)) }
+}
+
+beforeEach(() => {
+  Reflect.deleteProperty(HTMLElement.prototype, 'clientWidth')
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      observe = vi.fn()
+      disconnect = vi.fn()
+    },
+  )
+  pages.length = 0
+  chatMounts.mockClear()
+  setBrowser()
+})
+
+afterEach(() => {
+  cleanup()
+  Reflect.deleteProperty(HTMLElement.prototype, 'clientWidth')
+  vi.mocked(useRemoteBrowser).mockReset()
+})
+
+describe('ChatPointing', () => {
+  it('offers the project’s app and a website in a project chat', () => {
+    mount()
+    expect(screen.getByRole('button', { name: 'Point at Acme app' })).toBeVisible()
+    expect(screen.getByRole('button', { name: 'Open a website' })).toBeVisible()
+    expect(useRemoteBrowser).toHaveBeenCalledWith(
+      expect.objectContaining({ projectId: 'acme', context: PROJECT, visible: false }),
+    )
+  })
+
+  it('offers nothing where the chat cannot point, and lists no browser routes for it', () => {
+    mount({ enabled: false, context: GROUP })
+    expect(screen.queryByRole('button', { name: /Point at/ })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Open a website' })).not.toBeInTheDocument()
+    expect(useRemoteBrowser).toHaveBeenCalledWith(
+      expect.objectContaining({ projectId: '', api: IDLE_REMOTE_BROWSER_API }),
+    )
+  })
+
+  it('opens the app beside the chat with the bar above the composer, folding the shell', () => {
+    mount()
+    expect(screen.getByText('Shell open')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Point at Acme app' }))
+    expect(screen.getByRole('region', { name: 'App page' })).toBeInTheDocument()
+    expect(screen.getByRole('region', { name: 'Pointing at Acme app' })).toBeInTheDocument()
+    expect(screen.getByText('Shell folded')).toBeInTheDocument()
+    expect(pages.at(-1)?.pointing.mode).toBe('pick')
+    fireEvent.click(screen.getByRole('button', { name: 'Stop pointing and close the page' }))
+    expect(screen.queryByRole('region', { name: 'App page' })).not.toBeInTheDocument()
+    expect(screen.getByText('Shell open')).toBeInTheDocument()
+    expect(chatMounts).toHaveBeenCalledTimes(1)
+  })
+
+  it('makes a pick on the app a note of the chat’s project, on the app’s page', () => {
+    const onChangeNotes = vi.fn()
+    mount({ onChangeNotes })
+    fireEvent.click(screen.getByRole('button', { name: 'Point at Acme app' }))
+    act(() =>
+      pages
+        .at(-1)
+        ?.pointing.onAddNote?.({ kind: 'element', selector: '#buy', outerHtml: '<b/>' }, 'Bigger'),
+    )
+    expect(onChangeNotes).toHaveBeenCalledWith([
+      expect.objectContaining({
+        projectId: 'acme',
+        comment: 'Bigger',
+        source: { kind: 'app' },
+        targets: [expect.objectContaining({ selector: '#buy' })],
+      }),
+    ])
+  })
+
+  it('opens a website through the chat’s project, its picks added to the notes once', () => {
+    const kept: AppNote = { id: 'n1', projectId: 'acme', comment: '', targets: [] }
+    const onChangeNotes = vi.fn()
+    mount({ notes: [kept], onChangeNotes })
+    fireEvent.click(screen.getByRole('button', { name: 'Open a website' }))
+    expect(screen.getByRole('region', { name: 'Website page' })).toBeInTheDocument()
+    expect(screen.getByRole('region', { name: 'Pointing at Website' })).toBeInTheDocument()
+    expect(useRemoteBrowser).toHaveBeenLastCalledWith(
+      expect.objectContaining({ projectId: 'acme', visible: true }),
+    )
+    const added: AppNote = { id: 'n2', projectId: 'acme', comment: 'x', targets: [] }
+    act(() => vi.mocked(useRemoteBrowser).mock.lastCall?.[0].onAddNotes?.([kept, added]))
+    expect(onChangeNotes).toHaveBeenCalledWith([kept, added])
+  })
+
+  it('names the website at the address it shows', () => {
+    setBrowser({
+      sessions: [
+        {
+          sessionId: 's',
+          url: 'https://acme.dev/',
+          title: 'Acme',
+          holder: { kind: 'person' },
+          createdAt: 1,
+        },
+      ],
+      shownId: 's',
+    })
+    mount()
+    fireEvent.click(screen.getByRole('button', { name: 'Open a website' }))
+    expect(screen.getByText('https://acme.dev/')).toBeInTheDocument()
+  })
+
+  it('offers a group chat its projects to choose from, then opens the chosen project’s app', () => {
+    mount({ context: GROUP })
+    expect(latest.pointingProjects).toEqual([
+      { id: 'acme', title: 'Acme', hasApp: true },
+      { id: 'tools', title: 'The Tools', hasApp: true },
+      { id: 'docs', title: 'Docs', hasApp: false },
+    ])
+    expect(latest.appName).toBeUndefined()
+    act(() => latest.onPointAtApp?.('tools'))
+    expect(screen.getByRole('region', { name: 'Pointing at The Tools app' })).toBeInTheDocument()
+    expect(useRemoteBrowser).toHaveBeenLastCalledWith(
+      expect.objectContaining({ projectId: 'tools' }),
+    )
+  })
+
+  it('offers only a website in a chat whose project has no app', () => {
+    mount({ context: { type: 'PROJECT', projectId: 'docs' } })
+    expect(screen.queryByRole('button', { name: /^Point at/ })).not.toBeInTheDocument()
+    expect(latest.pointingProjects).toBeUndefined()
+    fireEvent.click(screen.getByRole('button', { name: 'Open a website' }))
+    expect(screen.getByRole('region', { name: 'Website page' })).toBeInTheDocument()
+  })
+
+  it('opens a website through the project an Overseer chat chose, and nothing without one', () => {
+    mount({ context: OVERSEER })
+    expect(latest.pointingProjects?.map((project) => project.id)).toEqual(['acme', 'tools', 'docs'])
+    act(() => latest.onOpenWebsite?.('acme'))
+    expect(screen.getByRole('region', { name: 'Website page' })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Stop pointing and close the page' }))
+    act(() => latest.onPointAtApp?.())
+    expect(screen.queryByRole('region', { name: 'App page' })).not.toBeInTheDocument()
+  })
+
+  it('switches the page to another project the chat chose', () => {
+    mount({ context: GROUP })
+    act(() => latest.onPointAtApp?.('acme'))
+    act(() => latest.onPointAtApp?.('tools'))
+    expect(screen.getByRole('region', { name: 'Pointing at The Tools app' })).toBeInTheDocument()
+  })
+
+  it('shows a browser the agent shares under its latest message, and opens it', () => {
+    setBrowser({
+      sessions: [
+        {
+          sessionId: 'a',
+          url: 'https://acme.dev/pricing',
+          title: 'Pricing',
+          holder: { kind: 'agent', runId: 'r' },
+          createdAt: 1,
+        },
+      ],
+    })
+    mount()
+    const thread = screen.getByRole('region', { name: 'Thread' })
+    expect(within(thread).getByText('Agent driving')).toBeInTheDocument()
+    fireEvent.click(within(thread).getByRole('button', { name: 'Browser' }))
+    expect(screen.getByRole('region', { name: 'Website page' })).toBeInTheDocument()
+    expect(screen.queryByText('Agent driving')).not.toBeInTheDocument()
+  })
+
+  it('shows a browser the agent shares in the bar while pointing at the app', () => {
+    setBrowser({
+      sessions: [
+        {
+          sessionId: 'a',
+          url: 'https://acme.dev/pricing',
+          title: 'Pricing',
+          holder: { kind: 'agent', runId: 'r' },
+          createdAt: 1,
+        },
+      ],
+    })
+    mount()
+    fireEvent.click(screen.getByRole('button', { name: 'Point at Acme app' }))
+    const bar = screen.getByRole('region', { name: 'Pointing at Acme app' })
+    expect(within(bar).getByText('Agent driving')).toBeInTheDocument()
+    expect(
+      within(screen.getByRole('region', { name: 'Thread' })).queryByText('Agent driving'),
+    ).not.toBeInTheDocument()
+    fireEvent.click(within(bar).getByRole('button', { name: 'Browser' }))
+    expect(screen.getByRole('region', { name: 'Website page' })).toBeInTheDocument()
+  })
+
+  it('shows no shared browser where the chat cannot point', () => {
+    setBrowser({
+      sessions: [
+        {
+          sessionId: 'a',
+          url: 'https://x.dev',
+          title: 'X',
+          holder: { kind: 'agent' },
+          createdAt: 1,
+        },
+      ],
+    })
+    mount({ enabled: false })
+    expect(screen.queryByText('Agent driving')).not.toBeInTheDocument()
+  })
+
+  it('draws the agent’s notes on the page beside the person’s', () => {
+    const agent: AppNote = {
+      id: 'a1',
+      projectId: 'acme',
+      comment: 'Here',
+      author: 'agent',
+      targets: [{ kind: 'element', selector: 'h1', outerHtml: '<h1/>' }],
+    }
+    mount({ messages: [{ role: 'assistant', content: 'Look', appNotes: [agent] }] })
+    fireEvent.click(screen.getByRole('button', { name: 'Point at Acme app' }))
+    expect(pages.at(-1)?.pointing.notes).toEqual([agent])
+  })
+
+  it('opens a closed note’s page to show it, and flashes the note', () => {
+    const note: AppNote = {
+      id: 'w1',
+      projectId: 'acme',
+      comment: '',
+      source: { kind: 'website', url: 'https://x.dev' },
+      targets: [],
+    }
+    mount({ notes: [note] })
+    act(() => latest.onShowNote?.('w1'))
+    expect(screen.getByRole('region', { name: 'Website page' })).toBeInTheDocument()
+    expect(pages.at(-1)?.pointing.flashNoteId).toBe('w1')
+  })
+
+  it('shows the website page a note the agent shows is on', async () => {
+    const showPage = vi.fn().mockResolvedValue(undefined)
+    vi.mocked(useRemoteBrowser).mockReturnValue({
+      state: REMOTE_BROWSER_EMPTY_STATE,
+      store: { showPage } as unknown as ReturnType<typeof useRemoteBrowser>['store'],
+    })
+    mount()
+    const page = { projectId: 'acme', sessionId: 'agent-1' }
+    await act(async () => {
+      await vi.mocked(useAppPointing).mock.lastCall?.[0].onShowPage?.(page)
+    })
+    expect(screen.getByRole('region', { name: 'Website page' })).toBeInTheDocument()
+    expect(showPage).toHaveBeenCalledWith(page)
+  })
+
+  it('opens the agent’s page through its project in a chat with none chosen', async () => {
+    mount({ context: OVERSEER })
+    await act(async () => {
+      await vi.mocked(useAppPointing).mock.lastCall?.[0].onShowPage?.({
+        projectId: 'tools',
+        sessionId: 'agent-1',
+      })
+    })
+    expect(useRemoteBrowser).toHaveBeenLastCalledWith(
+      expect.objectContaining({ projectId: 'tools' }),
+    )
+  })
+
+  it('keeps the page closed for a note it cannot find', () => {
+    mount()
+    act(() => latest.onShowNote?.('missing'))
+    expect(screen.queryByRole('region', { name: /page/ })).not.toBeInTheDocument()
+  })
+
+  it('links a note row and its page mark', () => {
+    mount()
+    fireEvent.click(screen.getByRole('button', { name: 'Point at Acme app' }))
+    act(() => latest.onLinkNote?.('n1'))
+    expect(latest.linkedNoteId).toBe('n1')
+    expect(pages.at(-1)?.pointing.linkedNoteId).toBe('n1')
+  })
+
+  it('starts closed in another chat', () => {
+    const view = mount()
+    fireEvent.click(screen.getByRole('button', { name: 'Point at Acme app' }))
+    view.switchTo({ type: 'PROJECT', projectId: 'acme' })
+    expect(screen.queryByRole('region', { name: 'App page' })).not.toBeInTheDocument()
+  })
+
+  it('asks the App tab before opening the chat’s app, and keeps it told while open', () => {
+    let pending: (() => void) | undefined
+    const appHost = { requestOpen: vi.fn((open: () => void) => (pending = open)), setOpen: vi.fn() }
+    mount({ appHost })
+    fireEvent.click(screen.getByRole('button', { name: 'Point at Acme app' }))
+    expect(screen.queryByRole('region', { name: 'App page' })).not.toBeInTheDocument()
+    act(() => pending?.())
+    expect(screen.getByRole('region', { name: 'App page' })).toBeInTheDocument()
+    expect(appHost.setOpen).toHaveBeenLastCalledWith(true)
+    fireEvent.click(screen.getByRole('button', { name: 'Stop pointing and close the page' }))
+    expect(appHost.setOpen).toHaveBeenLastCalledWith(false)
+  })
+
+  it('opens a website without asking the App tab', () => {
+    const appHost = { requestOpen: vi.fn(), setOpen: vi.fn() }
+    mount({ appHost })
+    fireEvent.click(screen.getByRole('button', { name: 'Open a website' }))
+    expect(appHost.requestOpen).not.toHaveBeenCalled()
+    expect(appHost.setOpen).not.toHaveBeenCalled()
+  })
+
+  describe('in a space too narrow for both', () => {
+    beforeEach(() => {
+      Object.defineProperty(HTMLElement.prototype, 'clientWidth', {
+        configurable: true,
+        value: 500,
+      })
+    })
+
+    it('covers the chat with the page and the bar under it, the chat one press away', () => {
+      mount({ notes: [{ id: 'n', projectId: 'acme', comment: '', targets: [] }] })
+      fireEvent.click(screen.getByRole('button', { name: 'Point at Acme app' }))
+      expect(screen.getByRole('region', { name: 'App page' })).toBeInTheDocument()
+      expect(latest.pointing).toBeUndefined()
+      expect(screen.getByText('Shell folded')).toBeInTheDocument()
+      fireEvent.click(screen.getByRole('button', { name: 'Chat · 1 note' }))
+      expect(screen.getByTestId('page-over-chat')).toHaveClass('invisible')
+      fireEvent.click(screen.getByRole('button', { name: 'Point at Acme app' }))
+      expect(screen.getByTestId('page-over-chat')).not.toHaveClass('invisible')
+      expect(chatMounts).toHaveBeenCalledTimes(1)
+    })
+
+    it('shows the page again for a row’s Show on page', () => {
+      const note: AppNote = { id: 'n', projectId: 'acme', comment: '', targets: [] }
+      mount({ notes: [note] })
+      fireEvent.click(screen.getByRole('button', { name: 'Point at Acme app' }))
+      fireEvent.click(screen.getByRole('button', { name: 'Chat · 1 note' }))
+      act(() => latest.onShowNote?.('n'))
+      expect(screen.getByTestId('page-over-chat')).not.toHaveClass('invisible')
+    })
+
+    it('closes the page from the bar', () => {
+      mount()
+      fireEvent.click(screen.getByRole('button', { name: 'Point at Acme app' }))
+      fireEvent.click(screen.getByRole('button', { name: 'Stop pointing and close the page' }))
+      expect(screen.queryByTestId('page-over-chat')).not.toBeInTheDocument()
+    })
+  })
+
+  describe('Capture', () => {
+    afterEach(() => {
+      Reflect.deleteProperty(window, 'appSnapshot')
+    })
+
+    it('takes the app’s picture through the shell’s snapshot of the page beside the chat', async () => {
+      const png = new Uint8Array([137, 80, 78, 71]) as Uint8Array<ArrayBuffer>
+      const marks: (string | null)[] = []
+      const capture = vi.fn(async () => {
+        const page = document.querySelector('[data-snapshot-request]')
+        marks.push(page?.getAttribute('data-project-id') ?? null)
+        return { png, image: { width: 200, height: 160 }, appViewport: { width: 100, height: 80 } }
+      })
+      Object.assign(window, { appSnapshot: { capture, cancel: vi.fn(async () => {}) } })
+      Object.assign(URL, { createObjectURL: () => 'blob:picture', revokeObjectURL: () => {} })
+      const onChangeNotes = vi.fn()
+      mount({ onChangeNotes })
+      fireEvent.click(screen.getByRole('button', { name: 'Point at Acme app' }))
+      await act(async () => {
+        fireEvent.click(screen.getByRole('radio', { name: 'Capture' }))
+      })
+      expect(capture).toHaveBeenCalledOnce()
+      expect(marks).toEqual(['acme'])
+      expect(document.querySelector('[data-snapshot-request]')).toBeNull()
+      await act(async () => {
+        pages.at(-1)!.pointing.capture!.onAdd('Too tight')
+      })
+      const [notes] = onChangeNotes.mock.calls.at(-1)! as [AppNote[]]
+      expect(notes.at(-1)).toMatchObject({
+        projectId: 'acme',
+        comment: 'Too tight',
+        screenshotFile: '.factory/attachments/chat/app-snapshot.png',
+      })
+      expect(notes.at(-1)!.kind).toBe('capture')
+    })
+
+    it('offers no Capture of the app where the shell has no snapshot, and one of a website', () => {
+      mount()
+      fireEvent.click(screen.getByRole('button', { name: 'Point at Acme app' }))
+      expect(screen.queryByRole('radio', { name: 'Capture' })).not.toBeInTheDocument()
+      fireEvent.click(screen.getByRole('button', { name: 'Open a website' }))
+      expect(screen.getByRole('radio', { name: 'Capture' })).toBeInTheDocument()
+    })
+  })
+})
