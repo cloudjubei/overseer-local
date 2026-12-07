@@ -8,6 +8,7 @@ import {
   useProjectsGroups,
   useSupervisor,
   useWorkQueue,
+  type LaunchModelChipSlot,
   type SupervisorAnswerView,
   type SupervisorAskView,
   type WorkQueueRowView,
@@ -24,6 +25,7 @@ import {
   SCOPE_WORK_REFRESH_DELAY_MS,
   SCOPE_WORK_REFRESH_EVENTS,
 } from '@core/workQueue/scopeWorkConstants'
+import { renderLaunchModelChip } from '@ui/components/agents/RunModelChipConnected'
 import { useNavigateToResource } from '@ui/hooks/useNavigateToResource'
 
 export type ScopeWorkPanelsProps = {
@@ -104,6 +106,10 @@ export default function ScopeWorkPanels({ scope }: ScopeWorkPanelsProps): React.
     [navigate],
   )
 
+  const renderFallbackChip = useCallback(
+    (slot: LaunchModelChipSlot) => renderLaunchModelChip(slot, supervisorChatContext(scope)),
+    [scope],
+  )
   const onOpenChat = useCallback(
     () => navigateToResource({ kind: 'chat', context: supervisorChatContext(scope) }),
     [navigateToResource, scope],
@@ -156,6 +162,7 @@ export default function ScopeWorkPanels({ scope }: ScopeWorkPanelsProps): React.
           onOpenRun={onOpenRun}
           onOpenChat={onOpenChat}
           onAnswer={onAnswer}
+          renderFallbackChip={renderFallbackChip}
           links={links}
         />
       </div>
