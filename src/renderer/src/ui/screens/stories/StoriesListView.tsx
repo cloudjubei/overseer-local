@@ -34,6 +34,8 @@ import { ModelChipConnected } from 'thefactory-ui/web'
 import { UsageModalConnected as UsageModal } from 'thefactory-ui/web'
 import { getChatContextKey } from '@core/chats/chatKey'
 import ChatSidebarPanelConnected from '@ui/components/chat/ChatSidebarPanelConnected'
+import ScopeWorkPanels from '@ui/components/supervisor/ScopeWorkPanels'
+import StoryReadinessBadgeConnected from '@ui/components/stories/StoryReadinessBadgeConnected'
 import { BoardView } from 'thefactory-ui/web'
 import StoriesModalHost from './StoriesModalHost'
 import type { StoryModalRoute } from './storyModals'
@@ -99,6 +101,10 @@ export default function StoriesListView(): React.JSX.Element {
   const navigate = useNavigate()
   const { projectId: urlProjectId } = useParams<{ projectId: string }>()
   const { project, projectId } = useActiveProject()
+  const workScope = useMemo(
+    () => (projectId ? { kind: 'project' as const, projectId } : undefined),
+    [projectId],
+  )
   const { settings, setUserPreferences } = useAppSettings()
   const view = settings.userPreferences.storiesViewMode
   const setView = (v: StoriesViewMode): void => setUserPreferences({ storiesViewMode: v })
@@ -383,6 +389,8 @@ export default function StoriesListView(): React.JSX.Element {
           </Alert>
         ) : null}
 
+        {workScope && <ScopeWorkPanels scope={workScope} />}
+
         <div className="stories-toolbar stories-searchbar shrink-0">
           <div className="left flex flex-wrap items-center gap-2 w-full">
             <div className="control search-wrapper min-w-0 flex-1 basis-full sm:basis-auto">
@@ -492,6 +500,18 @@ export default function StoriesListView(): React.JSX.Element {
                 if (s) handleEditStory(s)
               }}
               onChangeStoryStatus={(id, status) => void handleStatusChange(id, status as Status)}
+              renderCardFooter={(story) =>
+                projectId && story.status !== 'done' ? (
+                  <div
+                    className="no-drag"
+                    onClick={(e) => e.stopPropagation()}
+                    onPointerDown={(e) => e.stopPropagation()}
+                    onKeyDown={(e) => e.stopPropagation()}
+                  >
+                    <StoryReadinessBadgeConnected projectId={projectId} story={story} />
+                  </div>
+                ) : null
+              }
             />
           </div>
         ) : (
@@ -606,6 +626,16 @@ export default function StoriesListView(): React.JSX.Element {
                             <div className="title-line">
                               <span className="title-text">{t.title || ''}</span>
                             </div>
+                            {projectId && t.status !== 'done' && (
+                              <div
+                                className="no-drag mt-1"
+                                onClick={(e) => e.stopPropagation()}
+                                onPointerDown={(e) => e.stopPropagation()}
+                                onKeyDown={(e) => e.stopPropagation()}
+                              >
+                                <StoryReadinessBadgeConnected projectId={projectId} story={t} />
+                              </div>
+                            )}
                           </div>
                           <div className="col col-description">
                             <div className="desc-line" title={asText(t.description || '')}>

@@ -44,6 +44,7 @@ import { ModelChipConnected } from 'thefactory-ui/web'
 import { UsageModalConnected as UsageModal } from 'thefactory-ui/web'
 import { getChatContextKey } from '@core/chats/chatKey'
 import ChatSidebarPanelConnected from '@ui/components/chat/ChatSidebarPanelConnected'
+import StoryReadinessBadgeConnected from '@ui/components/stories/StoryReadinessBadgeConnected'
 import StoriesModalHost from './StoriesModalHost'
 import type { StoryModalRoute } from './storyModals'
 
@@ -389,6 +390,9 @@ export default function StoryDetailsView({ storyId }: { storyId: string }): Reac
                   navigate(`/groups/${groupId}/stories/${groupStoryId}`)
                 }
               />
+              {projectId && story.status !== 'done' ? (
+                <StoryReadinessBadgeConnected projectId={projectId} story={story} />
+              ) : null}
             </div>
 
             <div className="flex items-center gap-3 order-3 basis-full justify-end sm:order-3 sm:basis-auto sm:ml-auto">
