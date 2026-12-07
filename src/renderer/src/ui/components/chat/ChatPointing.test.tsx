@@ -6,6 +6,7 @@ import {
   REMOTE_BROWSER_EMPTY_STATE,
   useAppPointing,
   useRemoteBrowser,
+  type AgentTurn,
   type AppNote,
   type AppPagePointing,
   type RemoteBrowserAgentActivity,
@@ -43,6 +44,11 @@ vi.mock('thefactory-ui/headless', async (importOriginal) => {
         id === 'g' ? { projects: ['acme', 'tools', 'docs'] } : undefined,
     }),
     useRemoteBrowser: vi.fn(),
+    useAgentDriving: (
+      turn: AgentTurn,
+      messages: readonly ChatMessageLike[],
+      activity?: RemoteBrowserAgentActivity | null,
+    ) => (actual as typeof import('thefactory-ui/headless')).agentDriving(turn, messages, activity),
     useAppPointing: vi.fn((actual as typeof import('thefactory-ui/headless')).useAppPointing),
     useProjectAppView: () => ({ url: 'http://app.test/', key: 0, error: null, refresh: vi.fn() }),
     useProjectDataBridge: () => vi.fn(),
@@ -55,9 +61,15 @@ vi.mock('thefactory-ui/web', async (importOriginal) => ({
     pages.push({ kind: 'app', pointing })
     return <section aria-label="App page" />
   },
-  RemoteBrowserView: ({ pointing }: { pointing: AppPagePointing }) => {
+  RemoteBrowserView: ({
+    pointing,
+    agentDriving,
+  }: {
+    pointing: AppPagePointing
+    agentDriving?: boolean
+  }) => {
     pages.push({ kind: 'website', pointing })
-    return <section aria-label="Website page" />
+    return <section aria-label="Website page" data-driving={agentDriving ? 'yes' : 'no'} />
   },
 }))
 
@@ -72,6 +84,14 @@ const AGENT_PAGE = {
   holder: { kind: 'agent' as const, runId: 'r' },
   createdAt: 1,
 }
+const call = (name: string): ChatMessageLike => ({
+  role: 'tool',
+  content: '',
+  toolCall: { toolCallId: name, name },
+  toolResult: { type: 'success' },
+})
+const ASKED: ChatMessageLike = { role: 'user', content: 'Check the pricing page' }
+const POINTING = call('appNotePick')
 const PICKING: RemoteBrowserAgentActivity = {
   sessionId: 'a',
   action: 'picking',
@@ -109,6 +129,7 @@ function PointingFlag(): React.JSX.Element {
 }
 
 const storeShow = vi.fn()
+const closeAgentPage = vi.fn(async () => undefined)
 
 function setBrowser(
   state: Partial<RemoteBrowserState> = {},
@@ -116,7 +137,9 @@ function setBrowser(
 ): void {
   vi.mocked(useRemoteBrowser).mockReturnValue({
     state: { ...REMOTE_BROWSER_EMPTY_STATE, ...state },
-    store: { show: storeShow } as unknown as ReturnType<typeof useRemoteBrowser>['store'],
+    store: { show: storeShow, closeAgentPage } as unknown as ReturnType<
+      typeof useRemoteBrowser
+    >['store'],
     ...(activity ? { agentActivity: activity } : {}),
   })
 }
@@ -125,12 +148,14 @@ function mount({
   context = PROJECT,
   enabled = true,
   notes = [],
-  messages = [],
+  messages = [ASKED, POINTING],
   onChangeNotes = vi.fn(),
   appHost,
+  agentTurn = { running: true },
 }: {
   context?: ChatContext
   enabled?: boolean
+  agentTurn?: AgentTurn
   notes?: AppNote[]
   messages?: ChatMessageLike[]
   onChangeNotes?: (notes: AppNote[]) => void
@@ -143,6 +168,7 @@ function mount({
         <ChatPointing
           context={ctx}
           enabled={enabled}
+          agentTurn={agentTurn}
           notes={notes}
           onChangeNotes={onChangeNotes}
           messages={messages}
@@ -348,6 +374,69 @@ describe('ChatPointing', () => {
     mount()
     fireEvent.click(screen.getByRole('button', { name: 'Open a website' }))
     expect(screen.getByRole('button', { name: 'Stop pointing and close the page' })).toBeVisible()
+  })
+
+  it('quiets the band once the agent’s turn ended with its page open, and Close closes the page', () => {
+    setBrowser({ sessions: [AGENT_PAGE] })
+    mount({ agentTurn: { running: false } })
+    expect(screen.queryByRole('region', { name: 'Agent is using a page' })).not.toBeInTheDocument()
+    const band = screen.getByRole('region', { name: 'The agent’s page is open' })
+    expect(band).toHaveTextContent('acme.dev/pricing')
+    fireEvent.click(within(band).getByRole('button', { name: 'Close the agent’s page' }))
+    expect(closeAgentPage).toHaveBeenCalledOnce()
+  })
+
+  it('is done driving once the turn ends, even mid-step on the page', () => {
+    setBrowser({ sessions: [AGENT_PAGE] }, PICKING)
+    mount({ agentTurn: { running: false } })
+    expect(screen.queryByRole('region', { name: 'Agent is using a page' })).not.toBeInTheDocument()
+    expect(screen.getByRole('region', { name: 'The agent’s page is open' })).toBeInTheDocument()
+  })
+
+  it('drives while its turn runs and its latest step is a pointing call', () => {
+    setBrowser({ sessions: [AGENT_PAGE] })
+    mount({ messages: [ASKED, call('mcp__thefactory__appNoteScroll')] })
+    expect(screen.getByRole('region', { name: 'Agent is using a page' })).toBeInTheDocument()
+  })
+
+  it('is done driving once it calls another tool, writes to the person, or asks them', () => {
+    setBrowser({ sessions: [AGENT_PAGE] })
+    const view = mount({ messages: [ASKED, POINTING, call('readPaths')] })
+    expect(screen.getByRole('region', { name: 'The agent’s page is open' })).toBeInTheDocument()
+    view.unmount()
+    const replied = mount({
+      messages: [ASKED, POINTING, { role: 'assistant', content: 'The button is hidden.' }],
+    })
+    expect(screen.getByRole('region', { name: 'The agent’s page is open' })).toBeInTheDocument()
+    replied.unmount()
+    mount({ agentTurn: { running: true, waitingOnPerson: true } })
+    expect(screen.getByRole('region', { name: 'The agent’s page is open' })).toBeInTheDocument()
+  })
+
+  it('tells the page view whether the agent drives it, for its Agent driving badge', () => {
+    setBrowser({ sessions: [AGENT_PAGE], shownId: 'a' })
+    const view = mount()
+    fireEvent.click(screen.getByRole('button', { name: 'Open a website' }))
+    expect(screen.getByRole('region', { name: 'Website page' })).toHaveAttribute(
+      'data-driving',
+      'yes',
+    )
+    view.unmount()
+    mount({ messages: [ASKED, POINTING, call('readPaths')] })
+    fireEvent.click(screen.getByRole('button', { name: 'Open a website' }))
+    expect(screen.getByRole('region', { name: 'Website page' })).toHaveAttribute(
+      'data-driving',
+      'no',
+    )
+  })
+
+  it('names the bar The agent’s page once the agent is done with the page shown', () => {
+    setBrowser({ sessions: [AGENT_PAGE], shownId: 'a' })
+    mount({ agentTurn: { running: false } })
+    fireEvent.click(screen.getByRole('button', { name: 'Open a website' }))
+    const bar = screen.getByRole('region', { name: 'The agent’s page' })
+    expect(bar).not.toHaveTextContent('The agent keeps working')
+    expect(within(bar).getByRole('button', { name: 'Hide the agent’s page' })).toBeVisible()
   })
 
   it('shows no agent band where the chat cannot point', () => {

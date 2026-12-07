@@ -129,7 +129,7 @@ vi.mock('thefactory-ui/headless', () => ({
     },
   }),
   chatClosure: () => ({ locked: false }),
-  useCredentialCaptures: () => ({}),
+  useCredentialCaptures: () => ({ captures: [] }),
   FEATURE_REQUEST_COMPOSER_HINT: '',
   FEATURE_REQUEST_OPEN_FULL_LABEL: 'Open the full request',
   canStartFeatureRequestAgain: () => work.retryable,
@@ -180,7 +180,7 @@ vi.mock('thefactory-ui/headless', () => ({
         off()
       }
     }, [chatContextId])
-    return { isRunActive }
+    return { grants: [], isRunActive }
   },
   useTools: () => ({}),
   buildChatPromptVariables: vi.fn(),
@@ -676,6 +676,17 @@ describe('Pointing at a page from the chat', () => {
       />,
     )
     expect(work.pointing?.enabled).toBe(false)
+  })
+
+  it('tells pointing whether the chat’s agent turn runs, as the composer does', async () => {
+    work.chatContextId = contextKey
+    render(<ChatBodyForContext context={context} />)
+    expect(work.pointing?.agentTurn.running).toBe(false)
+    await act(async () => emitTurn(contextKey, true))
+    expect(screen.getByRole('button', { name: 'Cancel run' })).toBeVisible()
+    expect(work.pointing?.agentTurn.running).toBe(true)
+    await act(async () => emitTurn(contextKey, false))
+    expect(work.pointing?.agentTurn.running).toBe(false)
   })
 
   it('hands the App tab’s guard on to pointing', () => {

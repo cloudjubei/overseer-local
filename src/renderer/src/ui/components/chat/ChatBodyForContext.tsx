@@ -735,6 +735,11 @@ export default function ChatBodyForContext({
     <ChatPointing
       context={context}
       enabled={canPoint}
+      agentTurn={{
+        running: liveState.isSending || (workChatIsHere ? linkedChatActive : isRunActive),
+        waitingOnPerson: grants.length > 0 || captures.length > 0,
+        ...(cliRunId ? { cliRunId } : {}),
+      }}
       notes={plainComposer ? (composer.appNotes ?? []) : []}
       onChangeNotes={composer.setAppNotes}
       messages={chat?.messages ?? []}

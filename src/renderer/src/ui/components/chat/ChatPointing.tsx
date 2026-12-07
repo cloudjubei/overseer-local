@@ -11,6 +11,7 @@ import {
   driverOf,
   navCurrentReply,
   shownSession,
+  useAgentDriving,
   useAppPointing,
   useChats,
   useProjectAppView,
@@ -18,6 +19,7 @@ import {
   useProjects,
   useProjectsGroups,
   useRemoteBrowser,
+  type AgentTurn,
   type AppDeepLink,
   type AppNote,
   type AppPagePointing,
@@ -59,6 +61,8 @@ export type ChatPointingProps = {
   context: ChatContext
   /** Offer the + menu's Point at the app and Open a website: a chat a person writes in, open. */
   enabled: boolean
+  /** Where the chat's agent turn stands: whether the agent drives its page now is read off it. */
+  agentTurn: AgentTurn
   /** The composer's notes. */
   notes: AppNote[]
   onChangeNotes: (notes: AppNote[]) => void
@@ -128,14 +132,16 @@ function ChatAppPage({
  * A chat pointing at a page beside it: the composer's + menu opens the chat's project app, or a
  * website, beside the chat; the pointing bar drives it and each pick or mark becomes a note row in
  * the composer. A group or Overseer chat's + menu asks which project's app or pages first. The
- * agent's notes show on the page. While the agent uses a page not shown, a band of the composer says
- * so and what it is doing, with Watch; watching it, the bar itself is the agent's: what it is
+ * agent's notes show on the page. While the agent drives a page not shown (its turn runs and its latest step is a pointing call), a band of the composer says
+ * so and what it is doing, with Watch; once it is done driving for now with the page still open, the band
+ * quietly says so, with Watch and Close. Watching it, the bar itself is the agent's: what it is
  * doing, and a neutral Hide for Close. Capture takes the app's picture
  * through the shell's app snapshot, and a website's from the frame it shows.
  */
 export default function ChatPointing({
   context,
   enabled,
+  agentTurn,
   notes,
   onChangeNotes,
   messages,
@@ -183,6 +189,7 @@ export default function ChatPointing({
     ...(browserProjectId ? {} : { api: IDLE_REMOTE_BROWSER_API }),
   })
   const shown = shownSession(state)
+  const agentDriving = useAgentDriving(agentTurn, messages, agentActivity)
   const frame = useRef(state.frame)
   frame.current = state.frame
   const snapshot = window.appSnapshot
@@ -259,12 +266,14 @@ export default function ChatPointing({
   const agentBand =
     agentPage && !watching ? (
       <AgentPageBand
+        working={agentDriving}
         page={agentPage.session}
         activity={agentActivity ?? null}
         onWatch={() => {
           show({ kind: 'website', projectId: agentPage.projectId })
           store.show(agentPage.session.sessionId)
         }}
+        onClose={() => void store.closeAgentPage()}
       />
     ) : null
   const bar =
@@ -272,6 +281,7 @@ export default function ChatPointing({
       ? {
           ...pointing.bar,
           agentDrives: true,
+          agentWorking: agentDriving,
           agentCaption: agentSession ? agentPageCaption(agentSession, agentActivity) : null,
         }
       : pointing.bar
@@ -317,7 +327,13 @@ export default function ChatPointing({
         />
       </div>
     ) : (
-      <RemoteBrowserView state={state} store={store} compact={phone} pointing={pointing.page} />
+      <RemoteBrowserView
+        state={state}
+        store={store}
+        compact={phone}
+        pointing={pointing.page}
+        agentDriving={agentDriving}
+      />
     )
   ) : undefined
 
