@@ -5,7 +5,10 @@ import {
   agentAppNotesOf,
   appDeepLinkFromParams,
   appPointingSource,
+  agentPageCaption,
+  agentPageOf,
   bridgeMessageName,
+  driverOf,
   navCurrentReply,
   shownSession,
   useAppPointing,
@@ -23,11 +26,11 @@ import {
 } from 'thefactory-ui/headless'
 import type { ChatContext } from 'thefactory-ui/headless/api'
 import {
+  AgentPageBand,
   AppPointingBar,
   Button,
   PageBesideChat,
   ProjectAppView,
-  RemoteBrowserShareCard,
   RemoteBrowserView,
   remoteBrowserCaptureAdapter,
   type ChatMessageLike,
@@ -46,7 +49,7 @@ export type ChatPointingComposer = {
   onOpenWebsite?: (projectId?: string) => void
   pointingProjects?: readonly AppPointingProject[]
   pointing?: AppPointing
-  pointingShare?: ReactNode
+  agentBand?: ReactNode
   onShowNote?: (id: string) => void
   linkedNoteId?: string | null
   onLinkNote?: (id: string | null) => void
@@ -61,8 +64,8 @@ export type ChatPointingProps = {
   onChangeNotes: (notes: AppNote[]) => void
   /** The chat's messages: the agent's notes on its replies show on the page. */
   messages: readonly ChatMessageLike[]
-  /** The chat, given what its composer shows and what the agent shares under its latest message. */
-  children: (composer: ChatPointingComposer, agentShare: ReactNode) => ReactNode
+  /** The chat, given what its composer shows. */
+  children: (composer: ChatPointingComposer) => ReactNode
   /** The App tab beside the chat: it guards leaving its own app, and suspends it while the chat's is open. */
   appHost?: {
     requestOpen: (open: () => void) => void
@@ -125,8 +128,9 @@ function ChatAppPage({
  * A chat pointing at a page beside it: the composer's + menu opens the chat's project app, or a
  * website, beside the chat; the pointing bar drives it and each pick or mark becomes a note row in
  * the composer. A group or Overseer chat's + menu asks which project's app or pages first. The
- * agent's notes show on the page; a browser the agent shares shows in the bar while pointing at the
- * app, else under the agent's latest message, until opened. Capture takes the app's picture
+ * agent's notes show on the page. While the agent uses a page not shown, a band of the composer says
+ * so and what it is doing, with Watch; watching it, the bar itself is the agent's: what it is
+ * doing, and a neutral Hide for Close. Capture takes the app's picture
  * through the shell's app snapshot, and a website's from the frame it shows.
  */
 export default function ChatPointing({
@@ -167,7 +171,7 @@ export default function ChatPointing({
   const projectTitle = (id: string): string =>
     choices.find((project) => project.id === id)?.title ?? id
 
-  const { state, store } = useRemoteBrowser({
+  const { state, store, agentActivity } = useRemoteBrowser({
     projectId: browserProjectId ?? '',
     context,
     visible: open?.kind === 'website',
@@ -246,16 +250,31 @@ export default function ChatPointing({
     return () => setHostOpen(false)
   }, [appOpen, setHostOpen])
 
-  const agentShare = state.sessions.find((session) => session.holder?.kind === 'agent')
-  const shareCard =
-    enabled && agentShare && open?.kind !== 'website' && browserProjectId ? (
-      <RemoteBrowserShareCard
-        url={agentShare.url}
-        agentDrives
-        onOpen={() => show({ kind: 'website', projectId: browserProjectId })}
+  const agentSession = agentPageOf(state)
+  const agentPage =
+    enabled && browserProjectId && agentSession
+      ? { projectId: browserProjectId, session: agentSession }
+      : null
+  const watching = open?.kind === 'website' && shown?.sessionId === agentSession?.sessionId
+  const agentBand =
+    agentPage && !watching ? (
+      <AgentPageBand
+        page={agentPage.session}
+        activity={agentActivity ?? null}
+        onWatch={() => {
+          show({ kind: 'website', projectId: agentPage.projectId })
+          store.show(agentPage.session.sessionId)
+        }}
       />
     ) : null
-  const barShare = open ? shareCard : null
+  const bar =
+    open?.kind === 'website' && driverOf(state) === 'agent'
+      ? {
+          ...pointing.bar,
+          agentDrives: true,
+          agentCaption: agentSession ? agentPageCaption(agentSession, agentActivity) : null,
+        }
+      : pointing.bar
 
   const composer: ChatPointingComposer = {
     ...(appChoices.length
@@ -270,9 +289,8 @@ export default function ChatPointing({
       ? { onOpenWebsite: (projectId?: string) => start('website', projectId) }
       : {}),
     ...(context.projectId ? {} : { pointingProjects: choices }),
-    ...(open && !phone
-      ? { pointing: pointing.bar, ...(barShare ? { pointingShare: barShare } : {}) }
-      : {}),
+    ...(open && !phone ? { pointing: bar } : {}),
+    ...(agentBand ? { agentBand } : {}),
     onShowNote: (id) => {
       const note = notes.find((item) => item.id === id)
       if (!open && note) {
@@ -310,15 +328,17 @@ export default function ChatPointing({
       onNarrowChange={setPhone}
       {...(pointing.page.capture ? { capture: pointing.page.capture } : {})}
       bar={
-        <AppPointingBar
-          pointing={pointing.bar}
-          compact
-          noteCount={notes.length}
-          onShowChat={() => setChatShown(true)}
-          {...(barShare ? { share: barShare } : {})}
-        />
+        <>
+          {agentBand}
+          <AppPointingBar
+            pointing={bar}
+            compact
+            noteCount={notes.length}
+            onShowChat={() => setChatShown(true)}
+          />
+        </>
       }
-      chat={children(composer, open ? null : shareCard)}
+      chat={children(composer)}
     />
   )
 }

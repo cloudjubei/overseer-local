@@ -1,4 +1,4 @@
-import { useNavigate, useSearchParams } from 'react-router-dom'
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { CollapsibleSidebar } from 'thefactory-ui/web'
 
 // Subviews
@@ -14,7 +14,7 @@ import { VideoSettings } from 'thefactory-ui/web'
 import { DatabaseSettings } from 'thefactory-ui/web'
 import { ProviderConnectionsSettings } from 'thefactory-ui/web'
 import { ProcessesView } from 'thefactory-ui/web'
-import { PROCESS_LINK_PARAM } from 'thefactory-ui/headless'
+import { PROCESS_LINK_PARAM, TOOLS_REMOTE_SECTION_ID } from 'thefactory-ui/headless'
 import {
   AgentTypeSettings,
   CapabilitySettings,
@@ -29,6 +29,7 @@ import {
   ProjectServeSettings,
   ProjectTicketSettings,
   SignOffOutputSettings,
+  ToolsRemoteSettings,
 } from 'thefactory-ui/web'
 import {
   IconBarChart,
@@ -52,7 +53,8 @@ import DeveloperSettings from '@ui/components/settings/DeveloperSettings'
 import GlobalCrossProjectSettings from '@ui/components/settings/GlobalCrossProjectSettings'
 import GlobalNotificationSettings from '@ui/components/settings/GlobalNotificationSettings'
 import { useNavigateToResource } from '@ui/hooks/useNavigateToResource'
-import { getChatContext, getChatContextKey } from '@core/chats/chatKey'
+import { getChatContext } from '@core/chats/chatKey'
+import { useChatPath } from '@ui/hooks/useChatPath'
 
 const LLM_CATEGORY = {
   id: 'llms',
@@ -149,18 +151,16 @@ type CategoryId = (typeof CATEGORIES)[number]['id'] | 'project' | 'group'
 export default function SettingsView({ scope }: { scope: SettingsScope }): React.JSX.Element {
   const [searchParams, setSearchParams] = useSearchParams()
   const queryTab = searchParams.get('tab')
+  const toolsRemoteAsked = useLocation().hash === `#${TOOLS_REMOTE_SECTION_ID}`
   const linkedProcessId = searchParams.get(PROCESS_LINK_PARAM)
   const navigate = useNavigate()
+  const chatPath = useChatPath()
   const navigateToResource = useNavigateToResource()
   const openChat = (chatContextId: string): void => {
     const context = getChatContext(chatContextId)
     if (!context) return
-    const key = encodeURIComponent(getChatContextKey(context))
-    if ('projectId' in context && context.projectId) {
-      navigate(`/projects/${context.projectId}/chat/${key}`)
-    } else if ('groupId' in context && context.groupId) {
-      navigate(`/groups/${context.groupId}/chat/${key}`)
-    }
+    const path = chatPath(context)
+    if (path) navigate(path)
   }
   const categories =
     scope.kind === 'global' ? GLOBAL_CATEGORIES : [SCOPE_CATEGORIES[scope.kind], ...CATEGORIES]
@@ -217,6 +217,10 @@ export default function SettingsView({ scope }: { scope: SettingsScope }): React
               <DeliverySettings owner={{ kind: 'project', projectId: scope.projectId }} />
               <AgentTypeSettings owner={{ kind: 'project', projectId: scope.projectId }} />
               <CapabilitySettings owner={{ kind: 'project', projectId: scope.projectId }} />
+              <ToolsRemoteSettings
+                owner={{ projectId: scope.projectId }}
+                focus={toolsRemoteAsked}
+              />
             </div>
           )}
           {activeCategory === 'group' && scope.kind === 'group' && (
@@ -230,6 +234,7 @@ export default function SettingsView({ scope }: { scope: SettingsScope }): React
               <DeliverySettings owner={{ kind: 'group', groupId: scope.groupId }} />
               <AgentTypeSettings owner={{ kind: 'group', groupId: scope.groupId }} />
               <CapabilitySettings owner={{ kind: 'group', groupId: scope.groupId }} />
+              <ToolsRemoteSettings owner={{ groupId: scope.groupId }} focus={toolsRemoteAsked} />
             </div>
           )}
           {activeCategory === 'visual' && (

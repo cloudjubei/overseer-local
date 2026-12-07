@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { toolsOwnerPath, useProjects } from 'thefactory-ui/headless'
 import {
   canStartFeatureRequestWork,
   featureRequestChatContext,
@@ -41,6 +42,7 @@ export default function FeatureRequestWidgetConnected({
   const { requestById, reject, markDelivered, handOver } = useCrossProjectRequests()
   const decision = useFeatureRequestDecision(requestId)
   const navigate = useNavigate()
+  const { allProjects } = useProjects()
   const launch = useProjectWorkLaunch(decision.request?.targetProjectId)
   const requestStart = useFeatureRequestStart(
     decision.request,
@@ -49,9 +51,19 @@ export default function FeatureRequestWidgetConnected({
       const projectId = decision.request?.targetProjectId
       if (!projectId) return
       if (outcome.mode === 'process' && outcome.processRunId) {
-        navigate(`/projects/${projectId}/process-runs/${outcome.processRunId}`)
+        navigate(
+          toolsOwnerPath(
+            `/projects/${projectId}/process-runs/${outcome.processRunId}`,
+            allProjects,
+          ),
+        )
       } else if (outcome.chatContextId) {
-        navigate(`/projects/${projectId}/chat/${encodeURIComponent(outcome.chatContextId)}`)
+        navigate(
+          toolsOwnerPath(
+            `/projects/${projectId}/chat/${encodeURIComponent(outcome.chatContextId)}`,
+            allProjects,
+          ),
+        )
       }
     },
     launch.chatAgent,

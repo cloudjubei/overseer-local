@@ -1,6 +1,7 @@
 import { useNavigate, useParams } from 'react-router-dom'
 import type { ChatContext } from 'thefactory-ui/headless/api'
 import { getChatContextKey } from '@core/chats/chatKey'
+import { useChatPath } from '@ui/hooks/useChatPath'
 import ChatBodyForContext, { type ChatBodyForContextProps } from './ChatBodyForContext'
 import ChatHeaderConnected from './ChatHeaderConnected'
 
@@ -34,12 +35,17 @@ export default function ChatPanelBody({
   appHost,
 }: ChatPanelBodyProps): React.JSX.Element {
   const navigate = useNavigate()
+  const chatPath = useChatPath()
   const { projectId: urlProjectId } = useParams<{ projectId: string }>()
 
   const openChat = (target: ChatContext): void => {
-    const projectId = target.projectId ?? urlProjectId
-    if (!projectId) return
-    navigate(`/projects/${projectId}/chat/${encodeURIComponent(getChatContextKey(target))}`)
+    const path = target.projectId ? chatPath(target) : undefined
+    if (path) {
+      navigate(path)
+      return
+    }
+    if (!urlProjectId) return
+    navigate(`/projects/${urlProjectId}/chat/${encodeURIComponent(getChatContextKey(target))}`)
   }
 
   return (

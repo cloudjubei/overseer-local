@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useMemo } from 'react'
 import ProjectReferenceRendering from './ui/components/ProjectReferenceRendering'
 import {
   Navigate,
@@ -94,7 +94,8 @@ import SettingsView from '@ui/screens/SettingsView'
 import StoriesView from '@ui/screens/StoriesView'
 import ProjectAppTab from '@ui/screens/ProjectAppTab'
 import TestsView from '@ui/screens/TestsView'
-import ToolsView from '@ui/screens/ToolsView'
+import OwnerToolsTabView from '@ui/screens/OwnerToolsTabView'
+import ToolsStoryView from '@ui/screens/ToolsStoryView'
 
 const SIGN_IN_OPENER = systemBrowserSignInOpener(window)
 const GroupTicketsView = lazy(() => import('@ui/screens/GroupTicketsView'))
@@ -204,6 +205,7 @@ function MainShell(): React.JSX.Element {
     contextKey,
     processRunId,
     evidenceId,
+    toolsStoryId,
   } = useParams<{
     projectId: string
     tab: string
@@ -211,6 +213,7 @@ function MainShell(): React.JSX.Element {
     contextKey: string
     processRunId: string
     evidenceId: string
+    toolsStoryId: string
   }>()
   const { projects, activeProjectId, setActiveProjectId } = useProjects()
 
@@ -222,15 +225,17 @@ function MainShell(): React.JSX.Element {
     })()
   const tab: ShellTabKey = storyId
     ? 'stories'
-    : processRunId
-      ? 'processes'
-      : contextKey
-        ? 'chat'
-        : isFilesPath
-          ? 'files'
-          : isShellTabKey(tabParam)
-            ? tabParam
-            : 'stories'
+    : toolsStoryId
+      ? 'tools'
+      : processRunId
+        ? 'processes'
+        : contextKey
+          ? 'chat'
+          : isFilesPath
+            ? 'files'
+            : isShellTabKey(tabParam)
+              ? tabParam
+              : 'stories'
   const view: ShellTabKey | 'evidence' = evidenceId ? 'evidence' : tab
 
   useEffect(() => {
@@ -239,9 +244,29 @@ function MainShell(): React.JSX.Element {
   }, [projectId, projects, activeProjectId, setActiveProjectId])
 
   useEffect(() => {
-    if (!projectId || storyId || contextKey || isFilesPath || processRunId || evidenceId) return
+    if (
+      !projectId ||
+      storyId ||
+      toolsStoryId ||
+      contextKey ||
+      isFilesPath ||
+      processRunId ||
+      evidenceId
+    )
+      return
     if (!isShellTabKey(tabParam)) navigate(`/projects/${projectId}/stories`, { replace: true })
-  }, [projectId, tabParam, storyId, contextKey, isFilesPath, processRunId, evidenceId, navigate])
+  }, [
+    projectId,
+    tabParam,
+    storyId,
+    toolsStoryId,
+    contextKey,
+    isFilesPath,
+    processRunId,
+    evidenceId,
+    navigate,
+  ])
+  const projectOwner = useMemo(() => (projectId ? { projectId } : undefined), [projectId])
 
   const screenLabel =
     view === 'evidence'
@@ -270,7 +295,13 @@ function MainShell(): React.JSX.Element {
             {view === 'knowledge' && <KnowledgeView />}
             {view === 'git' && <GitView />}
             {view === 'tests' && <TestsView />}
-            {view === 'tools' && <ToolsView />}
+            {view === 'tools' &&
+              projectOwner &&
+              (toolsStoryId ? (
+                <ToolsStoryView owner={projectOwner} storyId={toolsStoryId} />
+              ) : (
+                <OwnerToolsTabView owner={projectOwner} />
+              ))}
             {view === 'live-data' && <LiveDataView />}
             {view === 'processes' && (
               <ProcessesTab
@@ -298,6 +329,7 @@ function GroupShell(): React.JSX.Element {
     processRunId,
     groupStoryId,
     ticketKey,
+    toolsStoryId,
   } = useParams<{
     groupId: string
     tab: string
@@ -306,6 +338,7 @@ function GroupShell(): React.JSX.Element {
     processRunId: string
     groupStoryId: string
     ticketKey: string
+    toolsStoryId: string
   }>()
   const { setActiveGroupId } = useProjectsGroups()
   const navigate = useNavigate()
@@ -318,18 +351,40 @@ function GroupShell(): React.JSX.Element {
     ? 'chat'
     : ticketKey
       ? 'tickets'
-      : groupRunId || processRunId
-        ? 'processes'
-        : groupStoryId
-          ? 'stories'
-          : isGroupTabKey(tabParam)
-            ? tabParam
-            : 'home'
+      : toolsStoryId
+        ? 'tools'
+        : groupRunId || processRunId
+          ? 'processes'
+          : groupStoryId
+            ? 'stories'
+            : isGroupTabKey(tabParam)
+              ? tabParam
+              : 'home'
 
   useEffect(() => {
-    if (!groupId || contextKey || groupRunId || processRunId || groupStoryId || ticketKey) return
+    if (
+      !groupId ||
+      contextKey ||
+      groupRunId ||
+      processRunId ||
+      groupStoryId ||
+      ticketKey ||
+      toolsStoryId
+    )
+      return
     if (!isGroupTabKey(tabParam)) navigate(`/groups/${groupId}/home`, { replace: true })
-  }, [groupId, tabParam, contextKey, groupRunId, processRunId, groupStoryId, ticketKey, navigate])
+  }, [
+    groupId,
+    tabParam,
+    contextKey,
+    groupRunId,
+    processRunId,
+    groupStoryId,
+    ticketKey,
+    toolsStoryId,
+    navigate,
+  ])
+  const groupOwner = useMemo(() => (groupId ? { groupId } : undefined), [groupId])
 
   return (
     <div className="flex flex-row w-full h-full overflow-hidden">
@@ -352,7 +407,13 @@ function GroupShell(): React.JSX.Element {
                 <GroupDeploymentView />
               </Suspense>
             )}
-            {tab === 'tools' && <ToolsView />}
+            {tab === 'tools' &&
+              groupOwner &&
+              (toolsStoryId ? (
+                <ToolsStoryView owner={groupOwner} storyId={toolsStoryId} />
+              ) : (
+                <OwnerToolsTabView owner={groupOwner} />
+              ))}
             {tab === 'processes' &&
               (processRunId ? <GroupProcessRunView /> : <GroupProcessesView />)}
             {tab === 'settings' && groupId && <SettingsView scope={{ kind: 'group', groupId }} />}
@@ -449,8 +510,16 @@ export default function App(): React.JSX.Element {
                           path="/groups/:groupId/tickets/:ticketKey"
                           element={<GroupShell />}
                         />
+                        <Route
+                          path="/groups/:groupId/tools/stories/:toolsStoryId"
+                          element={<GroupShell />}
+                        />
                         <Route path="/groups/:groupId/:tab" element={<GroupShell />} />
                         <Route path="/groups/:groupId" element={<GroupShell />} />
+                        <Route
+                          path="/projects/:projectId/tools/stories/:toolsStoryId"
+                          element={<MainShell />}
+                        />
                         <Route
                           path="/projects/:projectId/stories/:storyId"
                           element={<MainShell />}

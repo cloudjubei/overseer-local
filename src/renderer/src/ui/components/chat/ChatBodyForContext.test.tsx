@@ -78,7 +78,7 @@ vi.mock('./ChatPointing', () => ({
     const composer: ChatPointingComposer = props.enabled
       ? { onPointAtApp: vi.fn(), appName: 'Receiver app', onOpenWebsite: vi.fn() }
       : {}
-    return props.children(composer, null)
+    return props.children(composer)
   },
 }))
 vi.mock('@core/notifications/useBadgeCounts', () => ({ markChatSeen: vi.fn() }))

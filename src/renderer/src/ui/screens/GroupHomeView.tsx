@@ -2,12 +2,19 @@ import { useMemo } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useProjectsGroups } from 'thefactory-ui/headless'
 import { useProjects } from 'thefactory-ui/headless'
-import { GroupHome, GroupHomeConnected, type GroupHomeProjectCard } from 'thefactory-ui/web'
-import ScopeWorkPanels from '@ui/components/supervisor/ScopeWorkPanels'
+import {
+  GroupHome,
+  GroupHomeConnected,
+  SupervisorButton,
+  type GroupHomeProjectCard,
+} from 'thefactory-ui/web'
+import SupervisorDock from '@ui/components/supervisor/SupervisorDock'
+import { useScopeSupervisor } from '@ui/hooks/useScopeSupervisor'
 
 /**
- * A project group's home: the group's queue and supervisor above the shared
- * `GroupHomeConnected`, with web-specific data resolution + react-router navigation.
+ * A project group's home: the shared `GroupHomeConnected`, with the group's
+ * supervisor at its top right and docked on the right when open, with
+ * web-specific data resolution + react-router navigation.
  */
 export default function GroupHomeView(): React.JSX.Element {
   const { groups, activeGroupId } = useProjectsGroups()
@@ -20,6 +27,7 @@ export default function GroupHomeView(): React.JSX.Element {
     () => (groupId ? { kind: 'group' as const, groupId } : undefined),
     [groupId],
   )
+  const scopeSupervisor = useScopeSupervisor(workScope)
   if (!group) {
     return <GroupHome title="" projects={[]} onSelectProject={() => undefined} isMissing />
   }
@@ -35,9 +43,16 @@ export default function GroupHomeView(): React.JSX.Element {
     }))
 
   return (
-    <div className="flex h-full min-h-0 flex-col">
-      {workScope && <ScopeWorkPanels scope={workScope} />}
-      <div className="flex min-h-0 flex-1 flex-col">
+    <div className="flex h-full min-h-0 flex-row overflow-hidden">
+      <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
+        <div className="absolute right-4 top-4 z-10">
+          <SupervisorButton
+            supervisor={scopeSupervisor.supervisor}
+            queue={scopeSupervisor.queue}
+            open={scopeSupervisor.drawer.open}
+            onToggle={scopeSupervisor.toggleDrawer}
+          />
+        </div>
         <GroupHomeConnected
           groupId={group.id}
           title={group.title}
@@ -46,6 +61,7 @@ export default function GroupHomeView(): React.JSX.Element {
           onSelectProject={(p) => navigate(`/projects/${p.id}/stories`)}
         />
       </div>
+      <SupervisorDock scopeSupervisor={scopeSupervisor} scopeName={group.title} />
     </div>
   )
 }

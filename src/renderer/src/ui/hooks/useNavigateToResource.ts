@@ -3,11 +3,11 @@ import { useNavigate } from 'react-router-dom'
 import {
   PROCESS_LINK_PARAM,
   isGlobalChat,
-  resolveResourceNav,
+  useResolveResourceNav,
   type ResourceLink,
 } from 'thefactory-ui/headless'
 import { assistantPath } from '@core/chats/assistantPath'
-import { getChatContextKey } from '@core/chats/chatKey'
+import { useChatPath } from './useChatPath'
 
 /**
  * Route an in-app `overseer://…` resource link (F.2) to its screen. Aligned targets (project / story /
@@ -18,9 +18,11 @@ import { getChatContextKey } from '@core/chats/chatKey'
  */
 export function useNavigateToResource(): (link: ResourceLink) => void {
   const navigate = useNavigate()
+  const resolve = useResolveResourceNav()
+  const chatPath = useChatPath()
   return useCallback(
     (link: ResourceLink) => {
-      const nav = resolveResourceNav(link)
+      const nav = resolve(link)
       if (nav.type === 'path') {
         navigate(nav.path)
         return
@@ -32,11 +34,10 @@ export function useNavigateToResource(): (link: ResourceLink) => void {
         return
       }
       const ctx = nav.context
-      const key = encodeURIComponent(getChatContextKey(ctx))
-      if (ctx.projectId) navigate(`/projects/${ctx.projectId}/chat/${key}`)
-      else if (ctx.groupId) navigate(`/groups/${ctx.groupId}/chat/${key}`)
+      const path = ctx.projectId || ctx.groupId ? chatPath(ctx) : undefined
+      if (path) navigate(path)
       else if (isGlobalChat({ context: ctx })) navigate(assistantPath(ctx))
     },
-    [navigate],
+    [navigate, resolve, chatPath],
   )
 }

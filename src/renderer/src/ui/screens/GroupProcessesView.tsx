@@ -10,13 +10,14 @@ import {
 } from 'thefactory-ui/headless'
 import type { ChatContext } from 'thefactory-ui/headless/api'
 import { ProcessGroupRunsView } from 'thefactory-ui/web'
-import { getChatContext, getChatContextKey } from '@core/chats/chatKey'
+import { getChatContext } from '@core/chats/chatKey'
 import ChatBodyForContext from '@ui/components/chat/ChatBodyForContext'
 import ChatPanelBody from '@ui/components/chat/ChatPanelBody'
 import {
   renderLaunchModelChip,
   renderRunModelChip,
 } from '@ui/components/agents/RunModelChipConnected'
+import { useChatPath } from '@ui/hooks/useChatPath'
 
 /**
  * A group's Processes tab: its group runs, each one piece of work carried
@@ -27,6 +28,7 @@ import {
 export default function GroupProcessesView(): React.JSX.Element | null {
   const { groupId, groupRunId } = useParams<{ groupId: string; groupRunId: string }>()
   const navigate = useNavigate()
+  const chatPath = useChatPath()
 
   const { chatRunner, chatAgent } = useWorkLaunchAgent()
 
@@ -61,11 +63,10 @@ export default function GroupProcessesView(): React.JSX.Element | null {
 
   const onOpenChat = useCallback(
     (context: ChatContext) => {
-      const key = encodeURIComponent(getChatContextKey(context))
-      if (context.projectId) navigate(`/projects/${context.projectId}/chat/${key}`)
-      else if (context.groupId) navigate(`/groups/${context.groupId}/chat/${key}`)
+      const path = chatPath(context)
+      if (path) navigate(path)
     },
-    [navigate],
+    [navigate, chatPath],
   )
 
   const onOpenAgentRun = useCallback(

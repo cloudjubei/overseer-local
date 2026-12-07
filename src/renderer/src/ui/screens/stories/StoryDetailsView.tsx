@@ -45,6 +45,7 @@ import { UsageModalConnected as UsageModal } from 'thefactory-ui/web'
 import { getChatContextKey } from '@core/chats/chatKey'
 import ChatSidebarPanelConnected from '@ui/components/chat/ChatSidebarPanelConnected'
 import StoryReadinessBadgeConnected from '@ui/components/stories/StoryReadinessBadgeConnected'
+import { useProjectRoutes } from '@ui/components/shell/ProjectRoutesContext'
 import StoriesModalHost from './StoriesModalHost'
 import type { StoryModalRoute } from './storyModals'
 
@@ -87,6 +88,7 @@ function getFeatureIndex(story: GetStoryResponse | null, featureId: string): num
 export default function StoryDetailsView({ storyId }: { storyId: string }): React.JSX.Element {
   const navigate = useNavigate()
   const { projectId: urlProjectId } = useParams<{ projectId: string }>()
+  const projectRoutes = useProjectRoutes()
   const { projectId } = useActiveProject()
   const { asText } = useReferences({ scope: projectId ? { projectId } : undefined })
   const {
@@ -295,7 +297,7 @@ export default function StoryDetailsView({ storyId }: { storyId: string }): Reac
           <div className="details-header__bar flex items-center gap-3">
             <Button
               className="btn-secondary"
-              onClick={() => navigate(`/projects/${projectId ?? urlProjectId}/stories`)}
+              onClick={() => navigate(projectRoutes.stories(projectId ?? urlProjectId ?? ''))}
             >
               <IconBack className="w-4 h-4" />
               <span className="sr-only">Back to Stories</span>
@@ -352,7 +354,7 @@ export default function StoryDetailsView({ storyId }: { storyId: string }): Reac
           <div className="details-header__bar flex flex-wrap items-start gap-3">
             <Button
               className="btn-secondary w-9"
-              onClick={() => navigate(`/projects/${projectId ?? urlProjectId}/stories`)}
+              onClick={() => navigate(projectRoutes.stories(projectId ?? urlProjectId ?? ''))}
               aria-label="Back to Stories"
             >
               <IconBack className="w-4 h-4" />

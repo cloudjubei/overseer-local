@@ -29,3 +29,9 @@ export const OVERSEER_SUPERVISOR_CHAT_TIMESTAMP = 'supervisor'
 export const SCOPE_WORK_COPY = {
   answerFailed: 'Your answer could not be sent.',
 } as const
+
+/** The whole Overseer's name under the supervisor drawer's title. */
+export const OVERSEER_SCOPE_NAME = 'Whole Overseer'
+
+/** What a screen reader calls the docked supervisor drawer. */
+export const SUPERVISOR_DOCK_LABEL = 'Supervisor'

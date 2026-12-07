@@ -7,11 +7,12 @@ import {
 } from 'thefactory-ui/headless'
 import type { ChatContext } from 'thefactory-ui/headless/api'
 import { ProcessPipeline } from 'thefactory-ui/web'
-import { getChatContext, getChatContextKey } from '@core/chats/chatKey'
+import { getChatContext } from '@core/chats/chatKey'
 import ChatBodyForContext from '@ui/components/chat/ChatBodyForContext'
 import ChatPanelBody from '@ui/components/chat/ChatPanelBody'
 import { renderRunModelChip } from '@ui/components/agents/RunModelChipConnected'
 import { useNavigateToGroupRun } from '@ui/hooks/useNavigateToGroupRun'
+import { useChatPath } from '@ui/hooks/useChatPath'
 
 /**
  * A run the group owns, on its own page inside the group: the same pipeline a
@@ -20,6 +21,7 @@ import { useNavigateToGroupRun } from '@ui/hooks/useNavigateToGroupRun'
 export default function GroupProcessRunView(): React.JSX.Element | null {
   const { groupId, processRunId } = useParams<{ groupId: string; processRunId: string }>()
   const navigate = useNavigate()
+  const chatPath = useChatPath('group')
   const navigateToGroupRun = useNavigateToGroupRun()
 
   const renderAgentRun = useCallback((ref: ProcessNodeRunRef, onBack: () => void) => {
@@ -41,11 +43,10 @@ export default function GroupProcessRunView(): React.JSX.Element | null {
 
   const onOpenChat = useCallback(
     (context: ChatContext) => {
-      const key = encodeURIComponent(getChatContextKey(context))
-      if (context.groupId) navigate(`/groups/${context.groupId}/chat/${key}`)
-      else if (context.projectId) navigate(`/projects/${context.projectId}/chat/${key}`)
+      const path = chatPath(context)
+      if (path) navigate(path)
     },
-    [navigate],
+    [navigate, chatPath],
   )
 
   const onOpenAgentRun = useCallback(

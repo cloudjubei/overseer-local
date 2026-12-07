@@ -6,8 +6,13 @@ import { useAppSettings } from 'thefactory-ui/headless'
 import { useStories, useStoryChangeError } from 'thefactory-ui/headless'
 import { useAgents } from 'thefactory-ui/headless'
 import { useProcessRuns } from 'thefactory-ui/headless'
-import { processStatusOverlay, useProcessStopClock } from 'thefactory-ui/headless'
+import {
+  isProcessRunActive,
+  processStatusOverlay,
+  useProcessStopClock,
+} from 'thefactory-ui/headless'
 import { storyFeatureCounts } from 'thefactory-ui/headless'
+import { toolsStoryPath, useOwnerTools, useToolsStories } from 'thefactory-ui/headless'
 import ProcessStatusChip from '@ui/components/stories/ProcessStatusChip'
 import type {
   StoriesListSorting,
@@ -30,13 +35,14 @@ import { IconBoard, IconCalculator, IconList, IconPlus } from 'thefactory-ui/web
 import { DependencyBullet } from 'thefactory-ui/web'
 import { ExclamationChip, RichText } from 'thefactory-ui/web'
 import RunAgentButtonConnected from '@ui/components/agents/RunAgentButtonConnected'
-import { ModelChipConnected } from 'thefactory-ui/web'
+import { ModelChipConnected, SupervisorButton } from 'thefactory-ui/web'
 import { UsageModalConnected as UsageModal } from 'thefactory-ui/web'
 import { getChatContextKey } from '@core/chats/chatKey'
 import ChatSidebarPanelConnected from '@ui/components/chat/ChatSidebarPanelConnected'
-import ScopeWorkPanels from '@ui/components/supervisor/ScopeWorkPanels'
-import StoryReadinessBadgeConnected from '@ui/components/stories/StoryReadinessBadgeConnected'
-import { BoardView } from 'thefactory-ui/web'
+import SupervisorDock from '@ui/components/supervisor/SupervisorDock'
+import StoryWorkChips from '@ui/components/stories/StoryWorkChips'
+import { useScopeSupervisor } from '@ui/hooks/useScopeSupervisor'
+import { BoardView, ToolsStoryList } from 'thefactory-ui/web'
 import StoriesModalHost from './StoriesModalHost'
 import type { StoryModalRoute } from './storyModals'
 
@@ -105,6 +111,7 @@ export default function StoriesListView(): React.JSX.Element {
     () => (projectId ? { kind: 'project' as const, projectId } : undefined),
     [projectId],
   )
+  const scopeSupervisor = useScopeSupervisor(workScope)
   const { settings, setUserPreferences } = useAppSettings()
   const view = settings.userPreferences.storiesViewMode
   const setView = (v: StoriesViewMode): void => setUserPreferences({ storiesViewMode: v })
@@ -137,6 +144,12 @@ export default function StoriesListView(): React.JSX.Element {
     for (const r of processRuns) if (r.storyId && !m.has(r.storyId)) m.set(r.storyId, r)
     return m
   }, [processRuns])
+  const storyRunning = (storyId: string): boolean => {
+    const run = processRunByStory.get(storyId)
+    return (
+      (!!run && isProcessRunActive(run)) || runsActive.some((r) => r.context.storyId === storyId)
+    )
+  }
 
   const [query, setQuery] = useState('')
   const [modal, setModal] = useState<StoryModalRoute | null>(null)
@@ -211,6 +224,20 @@ export default function StoriesListView(): React.JSX.Element {
 
   const handleEditStory = (story: GetStoryResponse): void => setModal({ kind: 'edit-story', story })
   const handleAddStory = (): void => setModal({ kind: 'create-story' })
+
+  const toolsOwner = useMemo(
+    () =>
+      (projectId ?? urlProjectId)
+        ? { projectId: (projectId ?? urlProjectId) as string }
+        : undefined,
+    [projectId, urlProjectId],
+  )
+  const { toolsProject, label: toolsLabel } = useOwnerTools(toolsOwner)
+  const { stories: toolsStories } = useToolsStories(toolsProject?.id)
+  const shownToolsStories = useMemo(() => {
+    const q = query.trim().toLowerCase()
+    return q ? toolsStories.filter((s) => s.title.toLowerCase().includes(q)) : toolsStories
+  }, [toolsStories, query])
 
   const navigateStoryDetails = (storyId: string): void => {
     const pId = projectId ?? urlProjectId
@@ -357,6 +384,12 @@ export default function StoriesListView(): React.JSX.Element {
             />
           </div>
           <div className="right flex items-center gap-2">
+            <SupervisorButton
+              supervisor={scopeSupervisor.supervisor}
+              queue={scopeSupervisor.queue}
+              open={scopeSupervisor.drawer.open}
+              onToggle={scopeSupervisor.toggleDrawer}
+            />
             <ModelChipConnected editable mode="agentRun" />
             <button
               type="button"
@@ -388,8 +421,6 @@ export default function StoriesListView(): React.JSX.Element {
             {statusChange.error}
           </Alert>
         ) : null}
-
-        {workScope && <ScopeWorkPanels scope={workScope} />}
 
         <div className="stories-toolbar stories-searchbar shrink-0">
           <div className="left flex flex-wrap items-center gap-2 w-full">
@@ -501,15 +532,13 @@ export default function StoriesListView(): React.JSX.Element {
               }}
               onChangeStoryStatus={(id, status) => void handleStatusChange(id, status as Status)}
               renderCardFooter={(story) =>
-                projectId && story.status !== 'done' ? (
-                  <div
-                    className="no-drag"
-                    onClick={(e) => e.stopPropagation()}
-                    onPointerDown={(e) => e.stopPropagation()}
-                    onKeyDown={(e) => e.stopPropagation()}
-                  >
-                    <StoryReadinessBadgeConnected projectId={projectId} story={story} />
-                  </div>
+                projectId ? (
+                  <StoryWorkChips
+                    projectId={projectId}
+                    story={story}
+                    running={storyRunning(story.id)}
+                    scopeSupervisor={scopeSupervisor}
+                  />
                 ) : null
               }
             />
@@ -626,15 +655,14 @@ export default function StoriesListView(): React.JSX.Element {
                             <div className="title-line">
                               <span className="title-text">{t.title || ''}</span>
                             </div>
-                            {projectId && t.status !== 'done' && (
-                              <div
-                                className="no-drag mt-1"
-                                onClick={(e) => e.stopPropagation()}
-                                onPointerDown={(e) => e.stopPropagation()}
-                                onKeyDown={(e) => e.stopPropagation()}
-                              >
-                                <StoryReadinessBadgeConnected projectId={projectId} story={t} />
-                              </div>
+                            {projectId && (
+                              <StoryWorkChips
+                                className="mt-1"
+                                projectId={projectId}
+                                story={t}
+                                running={storyRunning(t.id)}
+                                scopeSupervisor={scopeSupervisor}
+                              />
                             )}
                           </div>
                           <div className="col col-description">
@@ -688,6 +716,15 @@ export default function StoriesListView(): React.JSX.Element {
                 })}
               </ul>
             )}
+            {isLoaded && toolsOwner && shownToolsStories.length > 0 ? (
+              <div className="border-t border-(--border-subtle) px-2 py-2">
+                <ToolsStoryList
+                  stories={shownToolsStories}
+                  label={toolsLabel}
+                  onOpenStory={(storyId) => navigate(toolsStoryPath(toolsOwner, storyId))}
+                />
+              </div>
+            ) : null}
           </div>
         )}
 
@@ -702,10 +739,17 @@ export default function StoriesListView(): React.JSX.Element {
         )}
       </section>
 
+      <SupervisorDock
+        scopeSupervisor={scopeSupervisor}
+        scopeName={project?.overrides?.title ?? project?.title ?? ''}
+      />
+
       {projectChatContext && (
         <ChatSidebarPanelConnected
           context={projectChatContext}
           chatContextTitle={projectChatTitle}
+          collapsed={scopeSupervisor.dockedChat.collapsed}
+          onCollapsedChange={scopeSupervisor.dockedChat.onCollapsedChange}
         />
       )}
 

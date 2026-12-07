@@ -14,33 +14,30 @@ import {
   type WorkQueueRowView,
 } from 'thefactory-ui/headless'
 import { resumeProcessRun, useApi } from 'thefactory-ui/headless/api'
-import { QueuePanel, SupervisorPanel, useToast } from 'thefactory-ui/web'
+import { useToast } from 'thefactory-ui/web'
 import {
   scopeWorkEventConcerns,
-  supervisorResume,
   supervisorChatContext,
+  supervisorResume,
 } from '@core/workQueue/scopeWork'
 import {
   SCOPE_WORK_COPY,
   SCOPE_WORK_REFRESH_DELAY_MS,
   SCOPE_WORK_REFRESH_EVENTS,
 } from '@core/workQueue/scopeWorkConstants'
+import type { ScopeSupervisorDrawerState } from '@core/workQueue/scopeWorkTypes'
 import { renderLaunchModelChip } from '@ui/components/agents/RunModelChipConnected'
-import { useNavigateToResource } from '@ui/hooks/useNavigateToResource'
-
-export type ScopeWorkPanelsProps = {
-  scope: WorkQueueScope
-}
+import { useNavigateToResource } from './useNavigateToResource'
+import type { UseScopeSupervisor } from './useScopeSupervisorTypes'
 
 /**
- * A scope's queue beside its supervisor, at the top of the project's Stories,
- * the group's Home and the Assistant page — the queue's states, titles and the
- * work it may add as its route reads them: a row opens its story, an ask its
- * run, an answer goes to the stopped run's resume route — its ask leaves at
- * once and comes back when refused — and Open its chat goes to the chat the
- * supervisor speaks in. Both re-read on the run and story events of the scope.
+ * A page's queue and supervisor, read once and kept current on the run and
+ * story events of its scope — nothing without one — with the supervisor
+ * drawer's state and what its rows and asks open. The drawer takes the docked
+ * chat's place: opening one closes the other. An answer goes to the stopped run's resume route; its
+ * ask leaves at once and comes back with a toast when refused.
  */
-export default function ScopeWorkPanels({ scope }: ScopeWorkPanelsProps): React.JSX.Element {
+export function useScopeSupervisor(scope: WorkQueueScope | undefined): UseScopeSupervisor {
   const navigate = useNavigate()
   const navigateToResource = useNavigateToResource()
   const { toast } = useToast()
@@ -53,20 +50,23 @@ export default function ScopeWorkPanels({ scope }: ScopeWorkPanelsProps): React.
   const queue = useWorkQueue(scope, { onError })
   const supervisor = useSupervisor(scope, { onError })
   const [answered, setAnswered] = useState<ReadonlySet<string>>(new Set())
+  const [drawer, setDrawer] = useState<ScopeSupervisorDrawerState>({ open: false })
+  const [chatCollapsed, setChatCollapsed] = useState(true)
 
   const refreshRef = useRef(() => {})
   refreshRef.current = () => {
     queue.refresh()
     supervisor.refresh()
   }
-  const scopeKey = JSON.stringify(scope)
-  const groupId = scope.kind === 'group' ? scope.groupId : undefined
+  const scopeKey = scope ? JSON.stringify(scope) : undefined
+  const groupId = scope?.kind === 'group' ? scope.groupId : undefined
   const memberKey = useMemo(
     () => (groups.find((g) => g.id === groupId)?.projects ?? []).join('\n'),
     [groups, groupId],
   )
 
   useEffect(() => {
+    if (!scopeKey) return
     const stableScope = JSON.parse(scopeKey) as WorkQueueScope
     const memberProjectIds = memberKey ? memberKey.split('\n') : []
     let timer: ReturnType<typeof setTimeout> | undefined
@@ -87,7 +87,25 @@ export default function ScopeWorkPanels({ scope }: ScopeWorkPanelsProps): React.
 
   useOnWsReopen(() => refreshRef.current())
 
-  const onOpen = useCallback(
+  const toggleDrawer = useCallback(() => {
+    setChatCollapsed(true)
+    setDrawer((prev) => (prev.open ? { open: false } : { open: true }))
+  }, [])
+  const closeDrawer = useCallback(() => setDrawer({ open: false }), [])
+  const openQueue = useCallback((entryKey: string) => {
+    setChatCollapsed(true)
+    setDrawer({ open: true, tab: 'queue', highlightKey: entryKey })
+  }, [])
+  const onChatCollapsedChange = useCallback((next: boolean) => {
+    setChatCollapsed(next)
+    if (!next) setDrawer({ open: false })
+  }, [])
+  const dockedChat = useMemo(
+    () => ({ collapsed: drawer.open || chatCollapsed, onCollapsedChange: onChatCollapsedChange }),
+    [drawer.open, chatCollapsed, onChatCollapsedChange],
+  )
+
+  const onOpenWork = useCallback(
     (row: WorkQueueRowView) => {
       const entry = row.entry
       if (entry.kind === 'story') {
@@ -106,16 +124,20 @@ export default function ScopeWorkPanels({ scope }: ScopeWorkPanelsProps): React.
     [navigate],
   )
 
-  const renderFallbackChip = useCallback(
-    (slot: LaunchModelChipSlot) => renderLaunchModelChip(slot, supervisorChatContext(scope)),
-    [scope],
+  const chat = useMemo(
+    () => (scopeKey ? supervisorChatContext(JSON.parse(scopeKey) as WorkQueueScope) : undefined),
+    [scopeKey],
   )
-  const onOpenChat = useCallback(
-    () => navigateToResource({ kind: 'chat', context: supervisorChatContext(scope) }),
-    [navigateToResource, scope],
-  )
+  const onOpenChat = useCallback(() => {
+    if (chat) navigateToResource({ kind: 'chat', context: chat })
+  }, [navigateToResource, chat])
 
   const links = useMemo(() => ({ onResourceLink: navigateToResource }), [navigateToResource])
+
+  const renderFallbackChip = useCallback(
+    (slot: LaunchModelChipSlot) => (chat ? renderLaunchModelChip(slot, chat) : null),
+    [chat],
+  )
 
   const onAnswer = useCallback(
     (ask: SupervisorAskView, answer: SupervisorAnswerView) => {
@@ -153,19 +175,19 @@ export default function ScopeWorkPanels({ scope }: ScopeWorkPanelsProps): React.
     return { ...supervisor, view: { ...view, asks: view.asks.filter((a) => !answered.has(a.key)) } }
   }, [supervisor, answered])
 
-  return (
-    <section className="max-h-[45vh] shrink-0 overflow-y-auto border-b border-(--border-subtle) px-4 py-3">
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-        <QueuePanel queue={queue} onOpen={onOpen} />
-        <SupervisorPanel
-          supervisor={shownSupervisor}
-          onOpenRun={onOpenRun}
-          onOpenChat={onOpenChat}
-          onAnswer={onAnswer}
-          renderFallbackChip={renderFallbackChip}
-          links={links}
-        />
-      </div>
-    </section>
-  )
+  return {
+    queue,
+    supervisor: shownSupervisor,
+    drawer,
+    dockedChat,
+    toggleDrawer,
+    closeDrawer,
+    openQueue,
+    onOpenRun,
+    onOpenChat,
+    onAnswer,
+    onOpenWork,
+    links,
+    renderFallbackChip,
+  }
 }

@@ -1,7 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import type { SupervisorAnswerView } from 'thefactory-ui/headless'
 
-import { scopeWorkEventConcerns, supervisorChatContext, supervisorResume } from './scopeWork'
+import {
+  groupStoryStartable,
+  scopeWorkEventConcerns,
+  supervisorChatContext,
+  supervisorResume,
+} from './scopeWork'
+import type { GroupStoryView } from 'thefactory-ui/headless'
 
 describe('supervisorResume', () => {
   const ask = { parkedAt: 1733500000000 }
@@ -85,5 +91,25 @@ describe('supervisorChatContext', () => {
       type: 'GENERAL',
       timestamp: 'supervisor',
     })
+  })
+})
+
+describe('groupStoryStartable', () => {
+  type Story = Pick<GroupStoryView, 'status' | 'latestRun'>
+  const withRun = (status: string): Story['latestRun'] =>
+    ({ status }) as unknown as Story['latestRun']
+
+  it.each<[string, Story, boolean]>([
+    ['one never run', {}, true],
+    ['one pending in its status', { status: 'pending' }, true],
+    ['one done in its status', { status: 'done' }, false],
+    ['one whose latest run succeeded', { latestRun: withRun('succeeded') }, false],
+    ['one whose latest run is running', { latestRun: withRun('running') }, false],
+    ['one whose latest run is parked', { latestRun: withRun('parked') }, false],
+    ['one whose latest run is pending', { latestRun: withRun('pending') }, false],
+    ['one whose latest run failed', { latestRun: withRun('failed') }, true],
+    ['one whose latest run was cancelled', { latestRun: withRun('cancelled') }, true],
+  ])('reads %s as startable: %s', (_, story, startable) => {
+    expect(groupStoryStartable(story)).toBe(startable)
   })
 })

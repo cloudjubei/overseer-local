@@ -1,5 +1,5 @@
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
-import { useEffect, useRef, type ReactNode } from 'react'
+import { useEffect, useRef } from 'react'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
@@ -8,6 +8,7 @@ import {
   useRemoteBrowser,
   type AppNote,
   type AppPagePointing,
+  type RemoteBrowserAgentActivity,
   type RemoteBrowserState,
 } from 'thefactory-ui/headless'
 import type { ChatContext } from 'thefactory-ui/headless/api'
@@ -64,16 +65,24 @@ const PROJECT: ChatContext = { type: 'PROJECT_TOPIC', projectId: 'acme', topicId
 const GROUP: ChatContext = { type: 'GROUP', groupId: 'g' }
 const OVERSEER: ChatContext = { type: 'GENERAL', timestamp: '1' }
 
+const AGENT_PAGE = {
+  sessionId: 'a',
+  url: 'https://acme.dev/pricing',
+  title: 'Pricing',
+  holder: { kind: 'agent' as const, runId: 'r' },
+  createdAt: 1,
+}
+const PICKING: RemoteBrowserAgentActivity = {
+  sessionId: 'a',
+  action: 'picking',
+  phase: 'start',
+  label: '“Start trial” link',
+}
+
 const chatMounts = vi.fn()
 let latest: ChatPointingComposer = {}
 
-function Chat({
-  composer,
-  agentShare,
-}: {
-  composer: ChatPointingComposer
-  agentShare: ReactNode
-}): React.JSX.Element {
+function Chat({ composer }: { composer: ChatPointingComposer }): React.JSX.Element {
   latest = composer
   const once = useRef(false)
   useEffect(() => {
@@ -89,10 +98,8 @@ function Chat({
       {composer.onOpenWebsite ? (
         <button onClick={() => composer.onOpenWebsite?.()}>Open a website</button>
       ) : null}
-      {composer.pointing ? (
-        <AppPointingBar pointing={composer.pointing} share={composer.pointingShare} />
-      ) : null}
-      <section aria-label="Thread">{agentShare}</section>
+      <section aria-label="Composer">{composer.agentBand ?? null}</section>
+      {composer.pointing ? <AppPointingBar pointing={composer.pointing} /> : null}
     </div>
   )
 }
@@ -101,10 +108,16 @@ function PointingFlag(): React.JSX.Element {
   return <p>{usePagePointing() ? 'Shell folded' : 'Shell open'}</p>
 }
 
-function setBrowser(state: Partial<RemoteBrowserState> = {}): void {
+const storeShow = vi.fn()
+
+function setBrowser(
+  state: Partial<RemoteBrowserState> = {},
+  activity?: RemoteBrowserAgentActivity,
+): void {
   vi.mocked(useRemoteBrowser).mockReturnValue({
     state: { ...REMOTE_BROWSER_EMPTY_STATE, ...state },
-    store: {} as ReturnType<typeof useRemoteBrowser>['store'],
+    store: { show: storeShow } as unknown as ReturnType<typeof useRemoteBrowser>['store'],
+    ...(activity ? { agentActivity: activity } : {}),
   })
 }
 
@@ -135,7 +148,7 @@ function mount({
           messages={messages}
           {...(appHost ? { appHost } : {})}
         >
-          {(composer, agentShare) => <Chat composer={composer} agentShare={agentShare} />}
+          {(composer) => <Chat composer={composer} />}
         </ChatPointing>
       </PagePointingProvider>
     </MemoryRouter>
@@ -289,63 +302,58 @@ describe('ChatPointing', () => {
     expect(screen.getByRole('region', { name: 'Pointing at The Tools app' })).toBeInTheDocument()
   })
 
-  it('shows a browser the agent shares under its latest message, and opens it', () => {
-    setBrowser({
-      sessions: [
-        {
-          sessionId: 'a',
-          url: 'https://acme.dev/pricing',
-          title: 'Pricing',
-          holder: { kind: 'agent', runId: 'r' },
-          createdAt: 1,
-        },
-      ],
-    })
+  it('shows the agent’s page as a band of the composer, what it is doing, and Watch opens it', () => {
+    setBrowser({ sessions: [AGENT_PAGE] }, PICKING)
     mount()
-    const thread = screen.getByRole('region', { name: 'Thread' })
-    expect(within(thread).getByText('Agent driving')).toBeInTheDocument()
-    fireEvent.click(within(thread).getByRole('button', { name: 'Browser' }))
+    const band = within(screen.getByRole('region', { name: 'Composer' })).getByRole('region', {
+      name: 'Agent is using a page',
+    })
+    expect(band).toHaveTextContent('acme.dev/pricing')
+    expect(band).toHaveTextContent('Picking “Start trial” link')
+    fireEvent.click(
+      within(band).getByRole('button', { name: 'Watch the agent’s page beside the chat' }),
+    )
     expect(screen.getByRole('region', { name: 'Website page' })).toBeInTheDocument()
-    expect(screen.queryByText('Agent driving')).not.toBeInTheDocument()
+    expect(storeShow).toHaveBeenCalledWith('a')
   })
 
-  it('shows a browser the agent shares in the bar while pointing at the app', () => {
-    setBrowser({
-      sessions: [
-        {
-          sessionId: 'a',
-          url: 'https://acme.dev/pricing',
-          title: 'Pricing',
-          holder: { kind: 'agent', runId: 'r' },
-          createdAt: 1,
-        },
-      ],
-    })
+  it('keeps the agent’s band above the bar while pointing at the app, Close still red', () => {
+    setBrowser({ sessions: [AGENT_PAGE] })
     mount()
     fireEvent.click(screen.getByRole('button', { name: 'Point at Acme app' }))
-    const bar = screen.getByRole('region', { name: 'Pointing at Acme app' })
-    expect(within(bar).getByText('Agent driving')).toBeInTheDocument()
-    expect(
-      within(screen.getByRole('region', { name: 'Thread' })).queryByText('Agent driving'),
-    ).not.toBeInTheDocument()
-    fireEvent.click(within(bar).getByRole('button', { name: 'Browser' }))
-    expect(screen.getByRole('region', { name: 'Website page' })).toBeInTheDocument()
+    expect(screen.getByRole('region', { name: 'Agent is using a page' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Stop pointing and close the page' })).toBeVisible()
   })
 
-  it('shows no shared browser where the chat cannot point', () => {
-    setBrowser({
-      sessions: [
-        {
-          sessionId: 'a',
-          url: 'https://x.dev',
-          title: 'X',
-          holder: { kind: 'agent' },
-          createdAt: 1,
-        },
-      ],
-    })
+  it('makes the bar the agent’s while it drives the page shown: one bar, no band, Hide not Close', () => {
+    setBrowser({ sessions: [AGENT_PAGE], shownId: 'a' }, PICKING)
+    mount()
+    fireEvent.click(screen.getByRole('button', { name: 'Open a website' }))
+    expect(screen.queryByRole('region', { name: 'Agent is using a page' })).not.toBeInTheDocument()
+    const bar = screen.getByRole('region', { name: 'Agent is using this page' })
+    expect(bar).toHaveTextContent('Picking “Start trial” link')
+    expect(bar).toHaveTextContent('The agent keeps working')
+    expect(
+      screen.queryByRole('button', { name: 'Stop pointing and close the page' }),
+    ).not.toBeInTheDocument()
+    fireEvent.click(
+      within(bar).getByRole('button', { name: 'Hide the page; the agent keeps working' }),
+    )
+    expect(screen.queryByRole('region', { name: 'Website page' })).not.toBeInTheDocument()
+    expect(screen.getByRole('region', { name: 'Agent is using a page' })).toBeInTheDocument()
+  })
+
+  it('keeps the red Close once the person takes over the agent’s page', () => {
+    setBrowser({ sessions: [AGENT_PAGE], shownId: 'a', takenOver: true })
+    mount()
+    fireEvent.click(screen.getByRole('button', { name: 'Open a website' }))
+    expect(screen.getByRole('button', { name: 'Stop pointing and close the page' })).toBeVisible()
+  })
+
+  it('shows no agent band where the chat cannot point', () => {
+    setBrowser({ sessions: [AGENT_PAGE] })
     mount({ enabled: false })
-    expect(screen.queryByText('Agent driving')).not.toBeInTheDocument()
+    expect(screen.queryByRole('region', { name: 'Agent is using a page' })).not.toBeInTheDocument()
   })
 
   it('draws the agent’s notes on the page beside the person’s', () => {
@@ -473,6 +481,21 @@ describe('ChatPointing', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Chat · 1 note' }))
       act(() => latest.onShowNote?.('n'))
       expect(screen.getByTestId('page-over-chat')).not.toHaveClass('invisible')
+    })
+
+    it('makes the bar under the agent’s page the agent’s, with no band, and Hide', () => {
+      setBrowser({ sessions: [AGENT_PAGE], shownId: 'a' }, PICKING)
+      mount()
+      fireEvent.click(screen.getByRole('button', { name: 'Open a website' }))
+      expect(latest.pointing).toBeUndefined()
+      expect(latest.agentBand).toBeUndefined()
+      expect(document.querySelector('[data-agent-page]')).toBeNull()
+      const hide = screen.getByRole('button', { name: 'Hide the page; the agent keeps working' })
+      expect(hide.closest('[data-app-pointing]')).toHaveTextContent('Agent is using this page')
+      expect(hide.closest('[data-app-pointing]')).toHaveTextContent('Picking “Start trial” link')
+      fireEvent.click(hide)
+      expect(screen.queryByTestId('page-over-chat')).not.toBeInTheDocument()
+      expect(document.querySelector('[data-agent-page]')).not.toBeNull()
     })
 
     it('closes the page from the bar', () => {

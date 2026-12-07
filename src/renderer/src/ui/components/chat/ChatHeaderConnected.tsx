@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { workScopeOfChatContext } from 'thefactory-tools/utils'
 import { useNavigate } from 'react-router-dom'
 import {
@@ -18,6 +18,8 @@ import {
   useChats,
   type ChatSettingsMenuKey,
   processRunPath,
+  toolsOwnerPath,
+  useProjects,
 } from 'thefactory-ui/headless'
 import type { ChatContext } from 'thefactory-ui/headless/api'
 import {
@@ -49,6 +51,8 @@ export type ChatHeaderConnectedProps = {
   onOpenChat?: (context: ChatContext) => void
   /** Where to go once the chat is deleted. */
   onDeleted?: () => void
+  /** A page's own action, shown before the model chip. */
+  headerAction?: ReactNode
 }
 
 /**
@@ -65,8 +69,10 @@ export default function ChatHeaderConnected({
   onOpenChat,
   onDeleted,
   dockedLabel,
+  headerAction,
 }: ChatHeaderConnectedProps): React.JSX.Element {
   const navigate = useNavigate()
+  const { allProjects } = useProjects()
   const { getChat, clearChat, consolidateChat, deleteChat, hideChatFromList, showChatInList } =
     useChats()
   const { settings } = useAppSettings()
@@ -163,14 +169,17 @@ export default function ChatHeaderConnected({
       })}
       onOpenProcessRun={(id) => {
         const owner = workScopeOfChatContext(context)
-        if (owner) navigate(processRunPath(owner, id))
+        if (owner) navigate(toolsOwnerPath(processRunPath(owner, id), allProjects))
       }}
       tickets={tickets}
       label={view.title}
     />
   )
   const modelChip = (
-    <ModelChipConnected editable className="border-blue-500" mode="chat" chatContext={context} />
+    <>
+      {headerAction}
+      <ModelChipConnected editable className="border-blue-500" mode="chat" chatContext={context} />
+    </>
   )
   const settingsMenu = <ChatSettingsMenu items={items} onSelect={onSelect} />
   const settingsPanel = (

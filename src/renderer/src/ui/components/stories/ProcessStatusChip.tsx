@@ -1,4 +1,5 @@
 import { useNavigate } from 'react-router-dom'
+import { useProjectRoutes } from '@ui/components/shell/ProjectRoutesContext'
 import {
   featureProcessOverlay,
   processStatusOverlay,
@@ -32,6 +33,7 @@ export default function ProcessStatusChip({
 }): React.JSX.Element | null {
   const stopNow = useProcessStopClock()
   const navigate = useNavigate()
+  const routes = useProjectRoutes()
   const overlay =
     featureId !== undefined
       ? featureProcessOverlay(run, featureId, stopNow)
@@ -45,7 +47,7 @@ export default function ProcessStatusChip({
       title={overlay.title}
       onClick={(e) => {
         e.stopPropagation()
-        navigate(`/projects/${projectId}/process-runs/${overlay.runId}`)
+        navigate(routes.run(projectId, overlay.runId))
       }}
     >
       {isReview ? 'Go to Review →' : `${overlay.label} →`}

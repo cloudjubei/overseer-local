@@ -1,4 +1,9 @@
-import type { SupervisorAnswerView, SupervisorAskView } from 'thefactory-ui/headless'
+import { isProcessRunActive } from 'thefactory-ui/headless'
+import type {
+  GroupStoryView,
+  SupervisorAnswerView,
+  SupervisorAskView,
+} from 'thefactory-ui/headless'
 import type { ChatContext } from 'thefactory-ui/headless/api'
 import type { ProcessResumeChoice, WorkQueueScope } from 'thefactory-tools/types'
 
@@ -66,4 +71,14 @@ export function supervisorChatContext(scope: WorkQueueScope): ChatContext {
   if (scope.kind === 'project') return { type: 'PROJECT', projectId: scope.projectId }
   if (scope.kind === 'group') return { type: 'GROUP', groupId: scope.groupId }
   return { type: 'GENERAL', timestamp: OVERSEER_SUPERVISOR_CHAT_TIMESTAMP }
+}
+
+/**
+ * Whether a group story could start from the queue: not done — by its status
+ * or a latest run that succeeded — and no run of it live. Pure.
+ */
+export function groupStoryStartable(story: Pick<GroupStoryView, 'status' | 'latestRun'>): boolean {
+  const run = story.latestRun
+  if (story.status === 'done' || run?.status === 'succeeded') return false
+  return !run || !isProcessRunActive(run)
 }

@@ -4,8 +4,8 @@ import { groupTicketPath, groupTicketRunPath, processRunPath } from 'thefactory-
 import { useNavigate, useParams } from 'react-router-dom'
 import type { ChatContext } from 'thefactory-ui/headless/api'
 import { GroupTicketsScreen } from 'thefactory-ui/web'
-import { getChatContextKey } from '@core/chats/chatKey'
 import { renderLaunchModelChip } from '@ui/components/agents/RunModelChipConnected'
+import { useChatPath } from '@ui/hooks/useChatPath'
 
 /**
  * A group's Tickets tab: its Jira tickets by status tab, to open, discuss, take or
@@ -15,6 +15,7 @@ import { renderLaunchModelChip } from '@ui/components/agents/RunModelChipConnect
 export default function GroupTicketsView(): React.JSX.Element | null {
   const { groupId } = useParams<{ groupId: string }>()
   const navigate = useNavigate()
+  const chatPath = useChatPath()
   const onOpenRun = useCallback(
     (scope: WorkScope, runId: string, ticketKey?: string) =>
       navigate(
@@ -30,11 +31,10 @@ export default function GroupTicketsView(): React.JSX.Element | null {
   )
   const onOpenChat = useCallback(
     (context: ChatContext) => {
-      const key = encodeURIComponent(getChatContextKey(context))
-      if (context.projectId) navigate(`/projects/${context.projectId}/chat/${key}`)
-      else if (context.groupId) navigate(`/groups/${context.groupId}/chat/${key}`)
+      const path = chatPath(context)
+      if (path) navigate(path)
     },
-    [navigate],
+    [navigate, chatPath],
   )
   const onOpenSettings = useCallback(
     () => navigate(`/groups/${groupId}/settings`),

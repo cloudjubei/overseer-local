@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { projectGitPath, toolsOwnerPath, useProjects } from 'thefactory-ui/headless'
 import { useNavigateToResource } from '@ui/hooks/useNavigateToResource'
 import { useNavigateToGroupRun } from '@ui/hooks/useNavigateToGroupRun'
 import { useLinkedChatActivity } from '@ui/hooks/useLinkedChatActivity'
@@ -65,6 +66,7 @@ import { getToolHeaderPath, renderToolCall } from './ToolCall/renderers'
 import FeatureRequestFullModal from './FeatureRequestFullModal'
 import ChatPointing, { type ChatPointingComposer } from './ChatPointing'
 import { renderLaunchModelChip } from '@ui/components/agents/RunModelChipConnected'
+import { useProjectRoutes } from '@ui/components/shell/ProjectRoutesContext'
 
 export type ChatBodyForContextProps = {
   context: ChatContext
@@ -324,6 +326,8 @@ export default function ChatBodyForContext({
   const navigateToResource = useNavigateToResource()
   const navigateToGroupRun = useNavigateToGroupRun()
   const navigate = useNavigate()
+  const projectRoutes = useProjectRoutes()
+  const { allProjects } = useProjects()
   const requestLaunch = useProjectWorkLaunch(featureRequest?.targetProjectId)
   const requestStart = useFeatureRequestStart(
     featureRequest,
@@ -332,9 +336,19 @@ export default function ChatBodyForContext({
       const targetProjectId = featureRequest?.targetProjectId
       if (!targetProjectId) return
       if (outcome.mode === 'process' && outcome.processRunId) {
-        navigate(`/projects/${targetProjectId}/process-runs/${outcome.processRunId}`)
+        navigate(
+          toolsOwnerPath(
+            `/projects/${targetProjectId}/process-runs/${outcome.processRunId}`,
+            allProjects,
+          ),
+        )
       } else if (outcome.chatContextId) {
-        navigate(`/projects/${targetProjectId}/chat/${encodeURIComponent(outcome.chatContextId)}`)
+        navigate(
+          toolsOwnerPath(
+            `/projects/${targetProjectId}/chat/${encodeURIComponent(outcome.chatContextId)}`,
+            allProjects,
+          ),
+        )
       }
     },
     requestLaunch.chatAgent,
@@ -501,7 +515,7 @@ export default function ChatBodyForContext({
               onClick={() =>
                 onBackToPipeline
                   ? onBackToPipeline()
-                  : navigate(`/projects/${context.projectId}/process-runs/${storyProcessRun.id}`)
+                  : navigate(projectRoutes.run(context.projectId ?? '', storyProcessRun.id))
               }
             >
               Back to pipeline →
@@ -568,7 +582,7 @@ export default function ChatBodyForContext({
     </>
   ) : undefined
 
-  const body = (pointing: ChatPointingComposer, agentShare: ReactNode): React.JSX.Element => (
+  const body = (pointing: ChatPointingComposer): React.JSX.Element => (
     <>
       {/* Keep the live region mounted before the outcome arrives, independent of the composer slot. */}
       {isFeatureRequestChat && (
@@ -582,7 +596,6 @@ export default function ChatBodyForContext({
         {...(context.groupId ? { groupId: context.groupId } : {})}
         historyLocked={chatClosure(chat).locked}
         header={header}
-        agentShare={agentShare}
         sendError={liveState.sendError ? { message: liveState.sendError.message } : null}
         messages={messagesWithSystem}
         messagesLoading={messagesLoading}
@@ -612,11 +625,11 @@ export default function ChatBodyForContext({
                         }
                   }
                   onDraftMessage={review.draftMessage}
-                  onOpenGit={() => navigate(`/projects/${context.projectId}/git`)}
+                  onOpenGit={() => navigate(projectGitPath(context.projectId ?? '', allProjects))}
                   onBackToPipeline={(id) =>
                     onBackToPipeline
                       ? onBackToPipeline()
-                      : navigate(`/projects/${context.projectId}/process-runs/${id}`)
+                      : navigate(projectRoutes.run(context.projectId ?? '', id))
                   }
                 />
               )

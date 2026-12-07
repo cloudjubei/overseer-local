@@ -2,6 +2,7 @@ import { useCallback } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useProjectWorkLaunch, useStartWork, type StartWorkOutcome } from 'thefactory-ui/headless'
 import { RunAgentButton as RunAgentButtonUI, StartWorkDialog } from 'thefactory-ui/web'
+import { useProjectRoutes } from '@ui/components/shell/ProjectRoutesContext'
 import { renderLaunchModelChip } from './RunModelChipConnected'
 
 type Props = {
@@ -22,18 +23,19 @@ export default function RunAgentButtonConnected({
   className,
 }: Props): React.JSX.Element {
   const navigate = useNavigate()
+  const routes = useProjectRoutes()
   const { defaultMode, chatRunner, chatAgent } = useProjectWorkLaunch(projectId)
   const onStarted = useCallback(
     (outcome: StartWorkOutcome) => {
       if (outcome.mode === 'process' && outcome.processRunId) {
-        navigate(`/projects/${projectId}/process-runs/${outcome.processRunId}`)
+        navigate(routes.run(projectId, outcome.processRunId))
         return
       }
       if (outcome.chatContextId) {
-        navigate(`/projects/${projectId}/chat/${encodeURIComponent(outcome.chatContextId)}`)
+        navigate(routes.chat(projectId, outcome.chatContextId))
       }
     },
-    [navigate, projectId],
+    [navigate, projectId, routes],
   )
   const start = useStartWork(onStarted, chatAgent)
 

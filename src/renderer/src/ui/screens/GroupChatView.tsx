@@ -11,6 +11,7 @@ import ChatHeaderConnected from '@ui/components/chat/ChatHeaderConnected'
 import { ChatTopicCreateModalConnected as ChatTopicCreateModal } from 'thefactory-ui/web'
 import { LoadingScreen } from 'thefactory-ui/web'
 import { usePagePointing } from '@ui/components/shell/pagePointing'
+import { useChatPath } from '@ui/hooks/useChatPath'
 
 const LAST_SELECTED_PREFIX = 'group-chat-last-selected-context'
 const LAST_OPENED_PREFIX = 'group-chat-last-opened'
@@ -84,6 +85,7 @@ function lastOpenedFor(
 export default function GroupChatView(): React.JSX.Element {
   const { groupId, contextKey } = useParams<{ groupId: string; contextKey?: string }>()
   const navigate = useNavigate()
+  const chatPath = useChatPath()
   const pointing = usePagePointing()
   const { groups } = useProjectsGroups()
   const { isLoaded, loadError, chats } = useChats()
@@ -139,12 +141,13 @@ export default function GroupChatView(): React.JSX.Element {
   const onOpenListed = useCallback(
     (ctx: ChatContext) => {
       if (ctx.projectId && !ctx.groupId) {
-        navigate(`/projects/${ctx.projectId}/chat/${encodeURIComponent(getChatContextKey(ctx))}`)
+        const path = chatPath(ctx)
+        if (path) navigate(path)
         return
       }
       onSelectContext(ctx)
     },
-    [navigate, onSelectContext],
+    [navigate, onSelectContext, chatPath],
   )
 
   useChatLastRead(activeContext ?? undefined)

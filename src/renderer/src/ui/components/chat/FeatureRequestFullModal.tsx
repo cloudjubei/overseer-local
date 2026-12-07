@@ -1,4 +1,5 @@
 import { useNavigate } from 'react-router-dom'
+import { toolsOwnerPath, useProjects } from 'thefactory-ui/headless'
 import { FeatureRequestFullView, Modal, StartWorkDialog } from 'thefactory-ui/web'
 import {
   featureRequestChatContext,
@@ -28,6 +29,7 @@ export default function FeatureRequestFullModal({
   const { request } = incoming
   const storyId = request?.handling?.storyId
   const navigate = useNavigate()
+  const { allProjects } = useProjects()
   const launch = useProjectWorkLaunch(request?.targetProjectId)
   const requestStart = useFeatureRequestStart(
     request,
@@ -37,9 +39,19 @@ export default function FeatureRequestFullModal({
       if (!projectId) return
       onClose()
       if (outcome.mode === 'process' && outcome.processRunId) {
-        navigate(`/projects/${projectId}/process-runs/${outcome.processRunId}`)
+        navigate(
+          toolsOwnerPath(
+            `/projects/${projectId}/process-runs/${outcome.processRunId}`,
+            allProjects,
+          ),
+        )
       } else if (outcome.chatContextId) {
-        navigate(`/projects/${projectId}/chat/${encodeURIComponent(outcome.chatContextId)}`)
+        navigate(
+          toolsOwnerPath(
+            `/projects/${projectId}/chat/${encodeURIComponent(outcome.chatContextId)}`,
+            allProjects,
+          ),
+        )
       }
     },
     launch.chatAgent,

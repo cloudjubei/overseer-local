@@ -2,11 +2,17 @@ import { useCallback } from 'react'
 import type { WorkScope } from 'thefactory-tools/types'
 import { useNavigate, useParams } from 'react-router-dom'
 import type { ChatContext } from 'thefactory-ui/headless/api'
-import { groupTicketPath, groupTicketRunPath, groupTicketsPath } from 'thefactory-ui/headless'
+import {
+  groupTicketPath,
+  groupTicketRunPath,
+  groupTicketsPath,
+  useProjects,
+} from 'thefactory-ui/headless'
 import { GroupTicketPageScreen, GroupTicketsSplit } from 'thefactory-ui/web'
-import { getChatContextKey } from '@core/chats/chatKey'
 import { renderLaunchModelChip } from '@ui/components/agents/RunModelChipConnected'
 import GroupProcessRunView from '@ui/screens/GroupProcessRunView'
+import { storyPathOf } from './ownerToolsRoutes'
+import { useChatPath } from '@ui/hooks/useChatPath'
 
 /**
  * A ticket opened from the group's Tickets tab — its page, or a run opened from
@@ -21,6 +27,7 @@ export default function GroupTicketView(): React.JSX.Element | null {
     processRunId: string
   }>()
   const navigate = useNavigate()
+  const chatPath = useChatPath()
   const onBack = useCallback(() => navigate(groupTicketsPath(groupId ?? '')), [navigate, groupId])
   const onOpenTicket = useCallback(
     (key: string) => navigate(groupTicketPath(groupId ?? '', key)),
@@ -30,9 +37,10 @@ export default function GroupTicketView(): React.JSX.Element | null {
     (groupStoryId: string) => navigate(`/groups/${groupId}/stories/${groupStoryId}`),
     [navigate, groupId],
   )
+  const { allProjects } = useProjects()
   const onOpenPartStory = useCallback(
-    (projectId: string, storyId: string) => navigate(`/projects/${projectId}/stories/${storyId}`),
-    [navigate],
+    (projectId: string, storyId: string) => navigate(storyPathOf(projectId, storyId, allProjects)),
+    [navigate, allProjects],
   )
   const onOpenRun = useCallback(
     (_scope: WorkScope, runId: string, key?: string) =>
@@ -41,11 +49,10 @@ export default function GroupTicketView(): React.JSX.Element | null {
   )
   const onOpenChat = useCallback(
     (context: ChatContext) => {
-      const key = encodeURIComponent(getChatContextKey(context))
-      if (context.projectId) navigate(`/projects/${context.projectId}/chat/${key}`)
-      else if (context.groupId) navigate(`/groups/${context.groupId}/chat/${key}`)
+      const path = chatPath(context)
+      if (path) navigate(path)
     },
-    [navigate],
+    [navigate, chatPath],
   )
   if (!groupId || !ticketKey) return null
   return (
