@@ -500,6 +500,20 @@ describe('ChatPointing', () => {
     )
   })
 
+  it('keeps the page closed for a note made on Overseer itself', () => {
+    const note: AppNote = {
+      id: 'o1',
+      projectId: 'acme',
+      comment: '',
+      source: { kind: 'overseer', path: '/projects/acme/stories', title: 'Stories' },
+      targets: [],
+    }
+    mount({ notes: [note] })
+    act(() => latest.onShowNote?.('o1'))
+    expect(screen.queryByRole('region', { name: /page/ })).not.toBeInTheDocument()
+    expect(pages).toHaveLength(0)
+  })
+
   it('keeps the page closed for a note it cannot find', () => {
     mount()
     act(() => latest.onShowNote?.('missing'))

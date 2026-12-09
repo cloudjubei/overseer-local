@@ -6,6 +6,7 @@ import { useRequestBadgeCounts } from '@core/notifications/useRequestBadgeCounts
 import type { ChatContext } from 'thefactory-ui/headless/api'
 import type { ChatBodyProps } from 'thefactory-ui/web'
 import type { AppNote } from 'thefactory-ui/headless'
+import type { ChatRecordingRef } from 'thefactory-tools/types'
 import ChatBodyForContext from './ChatBodyForContext'
 import type { ChatPointingComposer, ChatPointingProps } from './ChatPointing'
 
@@ -25,7 +26,7 @@ const work = vi.hoisted(() => ({
   send: vi.fn(),
   abort: vi.fn(),
   appAuth: undefined as string | undefined,
-  drafts: new Map<string, { appNotes?: AppNote[] }>(),
+  drafts: new Map<string, { appNotes?: AppNote[]; recordings?: ChatRecordingRef[] }>(),
   pointing: undefined as ChatPointingProps | undefined,
   messageRoute: 'send',
   sendResult: vi.fn(),
@@ -41,6 +42,13 @@ const snapshotNote: AppNote = {
     },
   ],
   screenshotFile: '.factory/attachments/app-snapshot.png',
+}
+const recording: ChatRecordingRef = {
+  clip: '.chat-attachments/assistant/recording-1.webm',
+  bundle: '.chat-attachments/assistant/recording-1.webm.recording',
+  streams: ['video', 'console', 'network'],
+  ticked: ['video'],
+  source: { kind: 'overseer', path: '/projects/receiver/stories', title: 'Home' },
 }
 const context: ChatContext = {
   type: 'FEATURE_REQUEST',
@@ -108,6 +116,11 @@ vi.mock('thefactory-ui/headless', () => ({
     queue: {},
     appNotes: work.drafts.get(getChatContextKey(owner))?.appNotes,
     setAppNotes: (appNotes: AppNote[]) => work.drafts.set(getChatContextKey(owner), { appNotes }),
+    recordings: work.drafts.get(getChatContextKey(owner))?.recordings,
+    setRecordings: (recordings: ChatRecordingRef[]) => {
+      const key = getChatContextKey(owner)
+      work.drafts.set(key, { ...work.drafts.get(key), recordings })
+    },
   }),
   setDraftAppNotes: (draft: { appNotes?: AppNote[] }, appNotes: AppNote[]) => ({
     ...draft,
@@ -243,6 +256,11 @@ vi.mock('thefactory-ui/web', () => ({
           Send notes only
         </button>
       ) : null}
+      {props.inputProps?.recordings?.map((ref) => (
+        <button key={ref.bundle} onClick={() => props.inputProps?.onChangeRecordings?.([])}>
+          Remove {ref.clip}
+        </button>
+      ))}
       {props.inputOverride}
       {props.leadingContent}
     </>
@@ -349,6 +367,18 @@ describe('Feature-request chat read-only cancellation', () => {
     expect(screen.queryByRole('button', { name: /^Point at/ })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Send notes only' })).not.toBeInTheDocument()
     expect(work.drafts.get(firstKey)?.appNotes).toContainEqual(later)
+  })
+
+  it('shows the draft’s recordings in the composer, and keeps their changes in that chat’s draft', () => {
+    work.processStatus = 'idle'
+    const assistant: ChatContext = { type: 'GENERAL', timestamp: '2026-12-09T10:00:00.000Z' }
+    const key = getChatContextKey(assistant)
+    work.drafts.set(key, { recordings: [recording] })
+    const { rerender } = render(<ChatBodyForContext context={assistant} />)
+    fireEvent.click(screen.getByRole('button', { name: `Remove ${recording.clip}` }))
+    expect(work.drafts.get(key)?.recordings).toEqual([])
+    rerender(<ChatBodyForContext context={assistant} />)
+    expect(screen.queryByRole('button', { name: /^Remove/ })).not.toBeInTheDocument()
   })
 
   it('offers no pointing without a signed-in session', () => {

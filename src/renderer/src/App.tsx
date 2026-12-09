@@ -42,7 +42,6 @@ import { ToolsProvider } from 'thefactory-ui/headless'
 import { WebSearchKeysProvider } from 'thefactory-ui/headless'
 import { ProviderConnectionsProvider } from 'thefactory-ui/headless'
 import { ShortcutsProviderConnected } from 'thefactory-ui/web'
-import { CommandMenu } from 'thefactory-ui/web'
 import { SignInSessionHost } from 'thefactory-ui/web'
 import { systemBrowserSignInOpener } from '@core/signIn/systemBrowserSignInOpener'
 import { ShortcutsHelp } from 'thefactory-ui/web'
@@ -52,6 +51,9 @@ import EventNotifier from '@ui/components/shell/EventNotifier'
 import DeepLinkOpener from '@ui/components/shell/DeepLinkOpener'
 import { ScreenErrorBoundary } from 'thefactory-ui/web'
 import Sidebar from '@ui/components/shell/Sidebar'
+import ReportIssueFrameConnected, {
+  ReportIssueCommandMenu,
+} from '@ui/components/shell/ReportIssueFrameConnected'
 import { PagePointingProvider } from '@ui/components/shell/PagePointingContext'
 import {
   ASSISTANT_NAV_DEF,
@@ -159,17 +161,19 @@ function BackendGate(): React.JSX.Element {
                                                 <DeepLinkOpener />
                                                 <DiagnosticsOverlay />
                                                 <ShortcutsHelp />
-                                                <CommandMenu />
                                                 <SignInSessionHost opener={SIGN_IN_OPENER} />
                                                 <ChatDropController />
-                                                <PagePointingProvider>
-                                                  <div className="flex h-full w-full flex-col">
-                                                    <DisconnectedBanner />
-                                                    <div className="min-h-0 flex-1">
-                                                      <Outlet />
+                                                <ReportIssueFrameConnected>
+                                                  <ReportIssueCommandMenu />
+                                                  <PagePointingProvider>
+                                                    <div className="flex h-full w-full flex-col">
+                                                      <DisconnectedBanner />
+                                                      <div className="min-h-0 flex-1">
+                                                        <Outlet />
+                                                      </div>
                                                     </div>
-                                                  </div>
-                                                </PagePointingProvider>
+                                                  </PagePointingProvider>
+                                                </ReportIssueFrameConnected>
                                               </IngestionProvider>
                                             </DataSourcesProvider>
                                           </EntitiesProvider>

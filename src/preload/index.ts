@@ -2,6 +2,7 @@ import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron'
 import IPC_HANDLER_KEYS from './ipcHandlersKeys'
 import { APP_SNAPSHOT_ENABLED } from './appSnapshotAvailability'
 import type { AppSnapshotService } from './appSnapshotTypes'
+import type { WindowCaptureService } from './windowCaptureTypes'
 
 const AUTH_API = {
   get: () => ipcRenderer.invoke(IPC_HANDLER_KEYS.AUTH_GET),
@@ -71,11 +72,55 @@ const APP_SNAPSHOT_API: AppSnapshotService = {
   cancel: (id) => ipcRenderer.invoke(IPC_HANDLER_KEYS.APP_SNAPSHOT_CANCEL, id),
 }
 
+let windowCaptureInput: Event | undefined
+if (process.contextIsolated && process.isMainFrame) {
+  window.addEventListener(
+    'click',
+    (event) => {
+      const button = event.target instanceof Element ? event.target.closest('button') : null
+      windowCaptureInput =
+        event.isTrusted && button && !button.disabled && button.closest('[data-window-capture]')
+          ? event
+          : undefined
+    },
+    { capture: true },
+  )
+  window.addEventListener(
+    'keydown',
+    (event) => {
+      windowCaptureInput = event.isTrusted && !event.repeat ? event : undefined
+    },
+    { capture: true },
+  )
+}
+
+/**
+ * Bridge for capturing the Overseer window itself. A still is taken only
+ * during the person's own key press or click on a `[data-window-capture]`
+ * button; the screen access calls read and fix the macOS Screen Recording
+ * permission that window video needs.
+ */
+const WINDOW_CAPTURE_API: WindowCaptureService = {
+  screenAccess: () => ipcRenderer.invoke(IPC_HANDLER_KEYS.SCREEN_ACCESS),
+  openScreenSettings: () => ipcRenderer.invoke(IPC_HANDLER_KEYS.SCREEN_ACCESS_OPEN_SETTINGS),
+  capture: async (id) => {
+    const input = windowCaptureInput
+    windowCaptureInput = undefined
+    if (!input || input.eventPhase === Event.NONE || !navigator.userActivation.isActive) {
+      throw new Error('Use the shortcut or the capture button to take a picture of Overseer.')
+    }
+    const permit = await ipcRenderer.invoke(IPC_HANDLER_KEYS.WINDOW_CAPTURE_AUTHORIZE, id)
+    return ipcRenderer.invoke(IPC_HANDLER_KEYS.WINDOW_CAPTURE, id, permit)
+  },
+  cancel: (id) => ipcRenderer.invoke(IPC_HANDLER_KEYS.WINDOW_CAPTURE_CANCEL, id),
+}
+
 if (process.contextIsolated && process.isMainFrame) {
   try {
     contextBridge.exposeInMainWorld('authService', AUTH_API)
     contextBridge.exposeInMainWorld('systemDictation', SYSTEM_DICTATION_API)
     contextBridge.exposeInMainWorld('deepLinks', DEEP_LINKS_API)
+    contextBridge.exposeInMainWorld('windowCapture', WINDOW_CAPTURE_API)
     if (APP_SNAPSHOT_ENABLED) contextBridge.exposeInMainWorld('appSnapshot', APP_SNAPSHOT_API)
   } catch (error) {
     console.error(error)

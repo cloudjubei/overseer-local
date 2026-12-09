@@ -13,7 +13,7 @@ export type StoryWorkChipsProps = {
 }
 
 /**
- * A story row's or card's readiness badge, left out once it is done, beside
+ * A story row's or card's readiness badge — none once it is done or deferred — beside
  * its place in the project's queue. A click on either never reaches the row.
  */
 export default function StoryWorkChips({
@@ -31,7 +31,7 @@ export default function StoryWorkChips({
       onPointerDown={(e) => e.stopPropagation()}
       onKeyDown={(e) => e.stopPropagation()}
     >
-      {done ? null : <StoryReadinessBadgeConnected projectId={projectId} story={story} />}
+      <StoryReadinessBadgeConnected projectId={projectId} story={story} />
       <QueueChip
         queue={scopeSupervisor.queue}
         entry={{ kind: 'story', projectId, storyId: story.id }}

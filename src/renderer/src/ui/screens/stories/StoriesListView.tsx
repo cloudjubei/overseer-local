@@ -1,9 +1,10 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { useActiveProject, useReferences } from 'thefactory-ui/headless'
-import { STATUS_ORDER as HEADLESS_STATUS_ORDER } from 'thefactory-ui/headless'
+import { STATUS_ORDER as HEADLESS_STATUS_ORDER, STORY_STATUS_ORDER } from 'thefactory-ui/headless'
 import { useAppSettings } from 'thefactory-ui/headless'
-import { useStories, useStoryChangeError } from 'thefactory-ui/headless'
+import { storiesLoadFailure, useStories, useStoryChangeError } from 'thefactory-ui/headless'
+import { StoriesLoadError } from 'thefactory-ui/web'
 import { useAgents } from 'thefactory-ui/headless'
 import { useProcessRuns } from 'thefactory-ui/headless'
 import {
@@ -124,6 +125,8 @@ export default function StoriesListView(): React.JSX.Element {
 
   const {
     isLoaded,
+    loadError,
+    refresh,
     stories,
     storyDisplayIndex,
     featureDisplayIndex,
@@ -132,6 +135,7 @@ export default function StoriesListView(): React.JSX.Element {
     getBlockers,
     getBlockersOutbound,
   } = useStories()
+  const loadFailure = storiesLoadFailure({ isLoaded, loadError, storyCount: stories.length })
   const { runsActive } = useAgents()
   // Process runs fetched ONCE for the whole list and indexed by story, so a row's
   // status→pipeline link costs no per-row subscription.
@@ -284,7 +288,7 @@ export default function StoriesListView(): React.JSX.Element {
     if (e.key.toLowerCase() === 's') {
       e.preventDefault()
       const current = stories.find((t) => t.id === storyId)?.status
-      const order = HEADLESS_STATUS_ORDER
+      const order = STORY_STATUS_ORDER
       const next = order[(Math.max(0, order.indexOf(current as Status)) + 1) % order.length]
       void handleStatusChange(storyId, next)
       return
@@ -457,6 +461,7 @@ export default function StoriesListView(): React.JSX.Element {
                   <StatusPicker
                     anchorEl={statusFilterRef.current}
                     value={statusFilter}
+                    options={STORY_STATUS_ORDER}
                     isAllAllowed
                     includeNotDone
                     onSelect={(val) => {
@@ -506,7 +511,7 @@ export default function StoriesListView(): React.JSX.Element {
         <div className="stories-toolbar shrink-0">
           <div className="left">
             <div id="stories-count" className="stories-count shrink-0" aria-live="polite">
-              Showing {filtered.length} of {stories.length} stories
+              {loadFailure ? null : `Showing ${filtered.length} of ${stories.length} stories`}
             </div>
           </div>
           <div className="right">
@@ -521,7 +526,11 @@ export default function StoriesListView(): React.JSX.Element {
           </div>
         </div>
 
-        {view === 'board' ? (
+        {loadFailure ? (
+          <div className="flex-1 min-h-0">
+            <StoriesLoadError error={loadFailure} onRetry={() => void refresh()} />
+          </div>
+        ) : view === 'board' ? (
           <div className="flex-1 min-h-0 overflow-hidden">
             <BoardView
               stories={filtered}

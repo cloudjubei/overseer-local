@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import {
   FEATURE_LINK_PARAM,
   linkedFeatureStep,
@@ -12,7 +12,13 @@ import {
 import { STATUS_ORDER as HEADLESS_STATUS_ORDER } from 'thefactory-ui/headless'
 import { useStories } from 'thefactory-ui/headless'
 import { useAgents } from 'thefactory-ui/headless'
-import { useProcessRuns } from 'thefactory-ui/headless'
+import {
+  storyPlanApprovedOf,
+  storyPlanningRunOf,
+  useProcessRuns,
+  useStoryPlanReview,
+  storyPlanReviewListEmpty,
+} from 'thefactory-ui/headless'
 import {
   featureProcessOverlay,
   isFeatureInLiveRun,
@@ -24,6 +30,7 @@ import type { ChatContext, Feature, GetStoryResponse } from 'thefactory-ui/headl
 import {
   Alert,
   Button,
+  FeatureMovedNow,
   useDragReorder,
   OptionPicker,
   PartOfGroupStoryChip,
@@ -37,7 +44,19 @@ import {
   formatChatTitle,
 } from 'thefactory-ui/headless'
 import { IconBack, IconCalculator, IconChevron, IconEdit, IconPlus } from 'thefactory-ui/web/icons'
-import { DependencyBullet } from 'thefactory-ui/web'
+import {
+  DependencyBullet,
+  PlanApproved,
+  StoryPlanFeatureMark,
+  StoryPlanFeatureReview,
+  StoryPlanHiddenNote,
+  StoryPlanNewFeatureRow,
+  StoryPlanOverviewMark,
+  StoryPlanOverviewReview,
+  StoryPlanStrip,
+  storyPlanRowProps,
+  storyPlanTitleStyle,
+} from 'thefactory-ui/web'
 import { ExclamationChip, FeatureKindChip, RichText, StoryNotesSection } from 'thefactory-ui/web'
 import RunAgentButtonConnected from '@ui/components/agents/RunAgentButtonConnected'
 import { ModelChipConnected } from 'thefactory-ui/web'
@@ -45,6 +64,7 @@ import { UsageModalConnected as UsageModal } from 'thefactory-ui/web'
 import { getChatContextKey } from '@core/chats/chatKey'
 import ChatSidebarPanelConnected from '@ui/components/chat/ChatSidebarPanelConnected'
 import StoryReadinessBadgeConnected from '@ui/components/stories/StoryReadinessBadgeConnected'
+import { STORY_CHAT_OPEN_STATE_KEY } from '@ui/components/stories/storyChatOpenConstants'
 import { useProjectRoutes } from '@ui/components/shell/ProjectRoutesContext'
 import StoriesModalHost from './StoriesModalHost'
 import type { StoryModalRoute } from './storyModals'
@@ -110,8 +130,31 @@ export default function StoryDetailsView({ storyId }: { storyId: string }): Reac
 
   const [modal, setModal] = useState<StoryModalRoute | null>(null)
   const [usageOpen, setUsageOpen] = useState(false)
+  const location = useLocation()
+  const [chatCollapsed, setChatCollapsed] = useState(
+    (location.state as Record<string, unknown> | null)?.[STORY_CHAT_OPEN_STATE_KEY] !== true,
+  )
+  const openStoryChat = useCallback(() => setChatCollapsed(false), [])
   const [isOverviewExpanded, setIsOverviewExpanded] = useState(false)
   const ulRef = useRef<HTMLUListElement>(null)
+
+  // The story's PROCESS run (one per story), for the status→pipeline link.
+  const { runs: processRuns } = useProcessRuns(projectId)
+  const stopNow = useProcessStopClock()
+  const storyProcessRun = useMemo(
+    () => (story ? processRuns.find((r) => r.storyId === story.id) : undefined),
+    [story, processRuns],
+  )
+  const storyProcessOverlay = processStatusOverlay(storyProcessRun, stopNow)
+  const storyPlanningRun = useMemo(
+    () => (story ? storyPlanningRunOf(processRuns, story.id) : undefined),
+    [story, processRuns],
+  )
+  const storyPlanApproved = useMemo(
+    () => (story ? storyPlanApprovedOf(processRuns, story.id) : undefined),
+    [story, processRuns],
+  )
+  const storyPlan = useStoryPlanReview(storyPlanningRun)
 
   const [query, setQuery] = useState('')
   const [statusFilter, setStatusFilter] = useState<'all' | 'not-done' | Status>('not-done')
@@ -155,9 +198,12 @@ export default function StoryDetailsView({ storyId }: { storyId: string }): Reac
             : statusFilter === 'not-done'
               ? f.status !== 'done' || !!(f as { rejection?: string }).rejection
               : f.status === statusFilter
-        return byStatus && featureMatchesQuery(f, getFeatureIndex(story, f.id), query)
+        return storyPlan.shows(
+          f.id,
+          byStatus && featureMatchesQuery(f, getFeatureIndex(story, f.id), query),
+        )
       }),
-    [featuresSorted, statusFilter, query, story],
+    [featuresSorted, statusFilter, query, story, storyPlan],
   )
 
   // Dragging a row moves it in the story's real order — beside the row it is
@@ -192,14 +238,6 @@ export default function StoryDetailsView({ storyId }: { storyId: string }): Reac
         : undefined,
     [story, runsActive],
   )
-  // The story's PROCESS run (one per story), for the status→pipeline link.
-  const { runs: processRuns } = useProcessRuns(projectId)
-  const stopNow = useProcessStopClock()
-  const storyProcessRun = useMemo(
-    () => (story ? processRuns.find((r) => r.storyId === story.id) : undefined),
-    [story, processRuns],
-  )
-  const storyProcessOverlay = processStatusOverlay(storyProcessRun, stopNow)
 
   const handleEditStory = (): void => {
     if (!story) return
@@ -375,7 +413,7 @@ export default function StoryDetailsView({ storyId }: { storyId: string }): Reac
                 status={story.status}
                 onChange={(next) => void handleStoryStatusChange(next as Status)}
               />
-              {projectId && storyProcessOverlay ? (
+              {projectId && storyProcessOverlay && !storyPlan.waiting ? (
                 <div onClick={(e) => e.stopPropagation()}>
                   <ProcessStatusChip run={storyProcessRun} projectId={projectId} />
                 </div>
@@ -392,8 +430,12 @@ export default function StoryDetailsView({ storyId }: { storyId: string }): Reac
                   navigate(`/groups/${groupId}/stories/${groupStoryId}`)
                 }
               />
-              {projectId && story.status !== 'done' ? (
-                <StoryReadinessBadgeConnected projectId={projectId} story={story} />
+              {projectId && !storyPlan.waiting ? (
+                <StoryReadinessBadgeConnected
+                  projectId={projectId}
+                  story={story}
+                  onOpenChat={openStoryChat}
+                />
               ) : null}
             </div>
 
@@ -427,6 +469,19 @@ export default function StoryDetailsView({ storyId }: { storyId: string }): Reac
           <Alert variant="error" onDismiss={statusChange.dismiss} className="shrink-0 mx-3 mt-2">
             {statusChange.error}
           </Alert>
+        ) : null}
+        {storyPlanningRun && projectId ? (
+          <StoryPlanStrip
+            review={storyPlan}
+            onOpenRun={(runId) => navigate(projectRoutes.run(projectId, runId))}
+          />
+        ) : storyPlanApproved && projectId ? (
+          <div className="shrink-0 mx-3 mt-2">
+            <PlanApproved
+              view={storyPlanApproved}
+              onOpenRun={() => navigate(projectRoutes.run(projectId, storyPlanApproved.runId))}
+            />
+          </div>
         ) : null}
         <UsageModal
           isOpen={usageOpen}
@@ -567,6 +622,7 @@ export default function StoryDetailsView({ storyId }: { storyId: string }): Reac
                 />
               </button>
               <h2 className="section-title">Overview</h2>
+              <StoryPlanOverviewMark review={storyPlan} />
               <div className="ml-auto" />
               <button
                 type="button"
@@ -592,12 +648,14 @@ export default function StoryDetailsView({ storyId }: { storyId: string }): Reac
                 <StoryNotesSection storyId={story.id} notes={story.notes ?? []} compact />
               </div>
             </div>
+            <StoryPlanOverviewReview review={storyPlan} />
           </section>
 
           <section className="panel flex flex-col flex-1 min-h-0">
             <div className="section-header shrink-0 flex items-center gap-2">
               <h2 className="section-title">Features</h2>
               <div className="ml-auto" />
+              <StoryPlanHiddenNote review={storyPlan} />
               <button
                 type="button"
                 className="btn btn-icon"
@@ -608,7 +666,7 @@ export default function StoryDetailsView({ storyId }: { storyId: string }): Reac
               </button>
             </div>
 
-            {featuresFiltered.length === 0 ? (
+            {storyPlanReviewListEmpty(storyPlan.view, featuresFiltered.length) ? (
               <div className="flex-1 min-h-0 overflow-y-auto empty">No features found.</div>
             ) : (
               <ul
@@ -637,6 +695,7 @@ export default function StoryDetailsView({ storyId }: { storyId: string }): Reac
                         role="button"
                         tabIndex={0}
                         data-feature-id={f.id}
+                        {...storyPlanRowProps(storyPlan, f.id)}
                         onKeyDown={(e) => onRowKeyDown(e, f)}
                         onClick={(e) => {
                           const t = e.target as HTMLElement | null
@@ -667,12 +726,24 @@ export default function StoryDetailsView({ storyId }: { storyId: string }): Reac
                         </div>
 
                         <div className="col col-title">
-                          <span className="title-text">{f.title || ''}</span>
+                          <span className="title-text" style={storyPlanTitleStyle(storyPlan, f.id)}>
+                            {f.title || ''}
+                          </span>
                           <FeatureKindChip feature={f} />
+                          <StoryPlanFeatureMark review={storyPlan} featureId={f.id} />
                         </div>
-                        <div className="col col-description" title={asText(f.description || '')}>
-                          <RichText text={f.description || ''} typedReferences />
-                        </div>
+                        {f.movedTo ? (
+                          <div
+                            className="col col-description no-drag"
+                            onClick={(e) => e.stopPropagation()}
+                          >
+                            <FeatureMovedNow movedTo={f.movedTo} />
+                          </div>
+                        ) : (
+                          <div className="col col-description" title={asText(f.description || '')}>
+                            <RichText text={f.description || ''} typedReferences />
+                          </div>
+                        )}
                         <div
                           className={`col col-actions ${featureOverlay ? 'is-sticky-visible' : ''}`}
                         >
@@ -692,6 +763,7 @@ export default function StoryDetailsView({ storyId }: { storyId: string }): Reac
                             !storyHasActiveRun &&
                             !featureHasActiveRun &&
                             !isFeatureInLiveRun(storyProcessRun, f.id) &&
+                            f.status !== 'moved' &&
                             projectId && (
                               <div
                                 className="no-drag flex items-center justify-end"
@@ -734,11 +806,17 @@ export default function StoryDetailsView({ storyId }: { storyId: string }): Reac
                             </div>
                           </div>
                         )}
+                        <StoryPlanFeatureReview review={storyPlan} featureId={f.id} />
                       </div>
                       {dropIndicator(f.id, 'after')}
                     </li>
                   )
                 })}
+                {storyPlan.view?.newFeatures.map((f) => (
+                  <li key={f.id} className="feature-item" role="listitem">
+                    <StoryPlanNewFeatureRow review={storyPlan} feature={f} />
+                  </li>
+                ))}
               </ul>
             )}
           </section>
@@ -756,7 +834,12 @@ export default function StoryDetailsView({ storyId }: { storyId: string }): Reac
       </div>
 
       {storyChatContext && (
-        <ChatSidebarPanelConnected context={storyChatContext} chatContextTitle={storyChatTitle} />
+        <ChatSidebarPanelConnected
+          context={storyChatContext}
+          chatContextTitle={storyChatTitle}
+          collapsed={chatCollapsed}
+          onCollapsedChange={setChatCollapsed}
+        />
       )}
 
       <StoriesModalHost route={modal} onClose={closeModal} />

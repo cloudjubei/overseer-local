@@ -41,8 +41,9 @@ describe('app snapshot preload', () => {
       'authService',
       'systemDictation',
       'deepLinks',
+      'windowCapture',
     ])
-    expect(listen).not.toHaveBeenCalled()
+    expect(listen.mock.calls.map(([name]) => name)).toEqual(['click', 'keydown'])
     expect(invoke).not.toHaveBeenCalled()
   })
 
@@ -56,6 +57,7 @@ describe('app snapshot preload', () => {
       'authService',
       'systemDictation',
       'deepLinks',
+      'windowCapture',
       'appSnapshot',
     ])
   })

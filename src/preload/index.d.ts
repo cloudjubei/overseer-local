@@ -3,6 +3,7 @@ import type { SystemDictationService } from '@renderer/services/systemDictationS
 import type { DeepLinkService } from '@renderer/services/deepLinkService'
 
 import type { AppSnapshotService } from './appSnapshotTypes'
+import type { WindowCaptureService } from './windowCaptureTypes'
 
 declare global {
   interface Window {
@@ -10,6 +11,7 @@ declare global {
     systemDictation: SystemDictationService
     deepLinks: DeepLinkService
     appSnapshot?: AppSnapshotService
+    windowCapture?: WindowCaptureService
   }
 }
 export {}

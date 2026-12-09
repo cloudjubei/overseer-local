@@ -722,6 +722,8 @@ export default function ChatBodyForContext({
           clearOnSend: !plainComposer || !composer.appNotes?.length,
           appNotes: plainComposer ? composer.appNotes : undefined,
           onChangeAppNotes: plainComposer ? composer.setAppNotes : undefined,
+          recordings: composer.recordings,
+          onChangeRecordings: composer.setRecordings,
           ...pointing,
         }}
       />

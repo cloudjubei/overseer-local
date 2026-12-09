@@ -3,6 +3,7 @@ import { useSearchParams } from 'react-router-dom'
 import {
   APP_POINTING_TEXT,
   agentAppNotesOf,
+  appNoteShowPage,
   appDeepLinkFromParams,
   appPointingSource,
   agentPageCaption,
@@ -303,12 +304,9 @@ export default function ChatPointing({
     ...(agentBand ? { agentBand } : {}),
     onShowNote: (id) => {
       const note = notes.find((item) => item.id === id)
-      if (!open && note) {
-        show({
-          kind: note.source?.kind === 'website' ? 'website' : 'app',
-          projectId: note.projectId,
-        })
-      }
+      const page = note ? appNoteShowPage(note) : null
+      if (note && !page) return
+      if (!open && page) show(page)
       setChatShown(false)
       pointing.showNote(id)
     },

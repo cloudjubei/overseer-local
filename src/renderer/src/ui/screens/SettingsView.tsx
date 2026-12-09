@@ -227,7 +227,7 @@ export default function SettingsView({ scope }: { scope: SettingsScope }): React
             <div className="flex flex-col gap-8">
               <GroupTicketSettings groupId={scope.groupId} />
               <GroupSlackSettings groupId={scope.groupId} />
-              <GroupRecordingsSettings />
+              <GroupRecordingsSettings usedIn={{ groupId: scope.groupId }} />
               <GroupTicketTabsSettings groupId={scope.groupId} />
               <McpServerSettings owner={{ kind: 'group', groupId: scope.groupId }} />
               <SignOffOutputSettings owner={{ kind: 'group', groupId: scope.groupId }} />

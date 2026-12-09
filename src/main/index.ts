@@ -14,6 +14,8 @@ import { pathToFileURL } from 'node:url'
 import { desktopAuthStore, registerAuthIpc } from './registerAuthIpc'
 import { registerAppSnapshotIpc } from './registerAppSnapshotIpc'
 import { registerSystemDictationIpc } from './registerSystemDictationIpc'
+import { registerWindowCaptureIpc } from './registerWindowCaptureIpc'
+import { allowsMediaPermission } from './windowCapture'
 import { isStrayFileNavigation } from './navigationGuard'
 import { registerDeepLinks } from './registerDeepLinks'
 import appIconPath from '../../resources/icon.png?asset'
@@ -22,6 +24,7 @@ const getAppIcon = (): NativeImage => nativeImage.createFromPath(appIconPath)
 
 let appWindow: BrowserWindow | null = null
 let appSnapshot: ReturnType<typeof registerAppSnapshotIpc> | undefined
+let windowCapture: ReturnType<typeof registerWindowCaptureIpc> | undefined
 
 const deepLinks = registerDeepLinks({
   app,
@@ -97,7 +100,9 @@ async function createWindow(): Promise<void> {
 
   const rendererPath = join(__dirname, '../renderer/index.html')
   const devUrl = is.dev ? process.env['ELECTRON_RENDERER_URL'] : undefined
-  appSnapshot?.watch(mainWindow, devUrl ? new URL(devUrl).href : pathToFileURL(rendererPath).href)
+  const shellURL = devUrl ? new URL(devUrl).href : pathToFileURL(rendererPath).href
+  appSnapshot?.watch(mainWindow, shellURL)
+  windowCapture?.watch(mainWindow, shellURL)
   if (devUrl) {
     await mainWindow.loadURL(devUrl)
   } else {
@@ -114,6 +119,7 @@ async function startApp(): Promise<void> {
   const authStore = desktopAuthStore()
   appSnapshot = registerAppSnapshotIpc(authStore)
   registerAuthIpc({ store: authStore, onChange: appSnapshot?.revokeAuth })
+  windowCapture = registerWindowCaptureIpc()
   // Bridge for the chat composer's mic button: triggers macOS native
   // Dictation via `osascript`. See `registerSystemDictationIpc` for
   // the full rationale and the Accessibility-permission gating.
@@ -124,10 +130,9 @@ async function startApp(): Promise<void> {
   // current desktop dictation flow) doesn't touch the renderer mic,
   // so this is dormant today; kept ready for a future hosted-STT
   // engine that runs `getUserMedia` from the renderer.
-  session.defaultSession.setPermissionRequestHandler((_webContents, permission, callback) => {
-    if (permission === 'media') return callback(true)
-    callback(false)
-  })
+  session.defaultSession.setPermissionRequestHandler((_webContents, permission, callback) =>
+    callback(allowsMediaPermission(permission)),
+  )
 
   app.on('browser-window-created', (_, window) => {
     optimizer.watchWindowShortcuts(window)

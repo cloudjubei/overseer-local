@@ -7,6 +7,7 @@ import {
   useOnWsReopen,
   useProjectsGroups,
   useSupervisor,
+  useSupervisorDrawer,
   useWorkQueue,
   type LaunchModelChipSlot,
   type SupervisorAnswerView,
@@ -25,7 +26,6 @@ import {
   SCOPE_WORK_REFRESH_DELAY_MS,
   SCOPE_WORK_REFRESH_EVENTS,
 } from '@core/workQueue/scopeWorkConstants'
-import type { ScopeSupervisorDrawerState } from '@core/workQueue/scopeWorkTypes'
 import { renderLaunchModelChip } from '@ui/components/agents/RunModelChipConnected'
 import { useNavigateToResource } from './useNavigateToResource'
 import type { UseScopeSupervisor } from './useScopeSupervisorTypes'
@@ -34,7 +34,8 @@ import type { UseScopeSupervisor } from './useScopeSupervisorTypes'
  * A page's queue and supervisor, read once and kept current on the run and
  * story events of its scope — nothing without one — with the supervisor
  * drawer's state and what its rows and asks open. The drawer takes the docked
- * chat's place: opening one closes the other. An answer goes to the stopped run's resume route; its
+ * chat's place: opening one closes the other, and it closes once the scope
+ * changes. An answer goes to the stopped run's resume route; its
  * ask leaves at once and comes back with a toast when refused.
  */
 export function useScopeSupervisor(scope: WorkQueueScope | undefined): UseScopeSupervisor {
@@ -50,7 +51,12 @@ export function useScopeSupervisor(scope: WorkQueueScope | undefined): UseScopeS
   const queue = useWorkQueue(scope, { onError })
   const supervisor = useSupervisor(scope, { onError })
   const [answered, setAnswered] = useState<ReadonlySet<string>>(new Set())
-  const [drawer, setDrawer] = useState<ScopeSupervisorDrawerState>({ open: false })
+  const {
+    state: drawer,
+    toggle: toggleSupervisorDrawer,
+    openQueue: openSupervisorQueue,
+    close: closeDrawer,
+  } = useSupervisorDrawer(scope)
   const [chatCollapsed, setChatCollapsed] = useState(true)
 
   const refreshRef = useRef(() => {})
@@ -89,17 +95,22 @@ export function useScopeSupervisor(scope: WorkQueueScope | undefined): UseScopeS
 
   const toggleDrawer = useCallback(() => {
     setChatCollapsed(true)
-    setDrawer((prev) => (prev.open ? { open: false } : { open: true }))
-  }, [])
-  const closeDrawer = useCallback(() => setDrawer({ open: false }), [])
-  const openQueue = useCallback((entryKey: string) => {
-    setChatCollapsed(true)
-    setDrawer({ open: true, tab: 'queue', highlightKey: entryKey })
-  }, [])
-  const onChatCollapsedChange = useCallback((next: boolean) => {
-    setChatCollapsed(next)
-    if (!next) setDrawer({ open: false })
-  }, [])
+    toggleSupervisorDrawer()
+  }, [toggleSupervisorDrawer])
+  const openQueue = useCallback(
+    (entryKey: string) => {
+      setChatCollapsed(true)
+      openSupervisorQueue(entryKey)
+    },
+    [openSupervisorQueue],
+  )
+  const onChatCollapsedChange = useCallback(
+    (next: boolean) => {
+      setChatCollapsed(next)
+      if (!next) closeDrawer()
+    },
+    [closeDrawer],
+  )
   const dockedChat = useMemo(
     () => ({ collapsed: drawer.open || chatCollapsed, onCollapsedChange: onChatCollapsedChange }),
     [drawer.open, chatCollapsed, onChatCollapsedChange],

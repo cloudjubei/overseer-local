@@ -33,6 +33,7 @@ import {
 } from 'thefactory-ui/web'
 import ChatSidebarPanelConnected from '@ui/components/chat/ChatSidebarPanelConnected'
 import { renderLaunchModelChip } from '@ui/components/agents/RunModelChipConnected'
+import ProjectAppTabFallback from './ProjectAppTabFallback'
 
 /**
  * Desktop peer of the App tab. Mirrors web's `ProjectAppTab` — the Electron renderer is Chromium,
@@ -263,20 +264,7 @@ export default function ProjectAppTab(): React.JSX.Element {
               />
             ) : undefined
           }
-          fallback={
-            <div className="flex h-full items-center justify-center p-8 text-center text-(--text-secondary)">
-              <div>
-                <p className="text-base font-medium text-(--text-primary)">
-                  {error ? 'App view unavailable' : 'No app to view yet'}
-                </p>
-                <p className="mt-2 text-sm">
-                  {error
-                    ? error.message
-                    : 'Run a story to scaffold this project’s app surface, then come back to this tab.'}
-                </p>
-              </div>
-            </div>
-          }
+          fallback={<ProjectAppTabFallback openBesideChat={chatAppOpen} error={error} />}
           style={{ width: '100%', height: '100%' }}
         />
         <AppWorkStartDialog
