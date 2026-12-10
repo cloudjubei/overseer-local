@@ -35,6 +35,20 @@ describe('supervisorResume', () => {
   it('sends nothing for delegate, which is answered on the run', () => {
     expect(supervisorResume(ask, answer('delegate'))).toBeUndefined()
   })
+
+  it('sends the answer’s note with it', () => {
+    expect(supervisorResume(ask, { ...answer('request-changes'), note: 'Drop the seam' })).toEqual({
+      choice: 'request-changes',
+      parkedAt: ask.parkedAt,
+      note: 'Drop the seam',
+    })
+  })
+
+  it('approves a sign-off the way its ready answer brings the work in, as the sign-off card does', () => {
+    expect(
+      supervisorResume(ask, { ...answer('approve', 'Approve and merge'), integration: 'merge' }),
+    ).toEqual({ choice: 'approve', parkedAt: ask.parkedAt, integration: 'merge' })
+  })
 })
 
 describe('scopeWorkEventConcerns', () => {

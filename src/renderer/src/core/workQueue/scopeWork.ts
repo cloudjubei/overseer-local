@@ -16,7 +16,8 @@ import type { ScopeWorkEvent, SupervisorResume } from './scopeWorkTypes'
 
 /**
  * What one of the supervisor's ready answers sends to the stopped run's
- * resume route, naming the stop it answers: a way a failed step offered goes
+ * resume route, naming the stop it answers, with its note and, approving a
+ * sign-off, how it brings the work in: a way a failed step offered goes
  * as a retry naming it by its label, any other answer as it is. `undefined`
  * for an answer the route does not take, which is given on the run's page. Pure.
  */
@@ -25,10 +26,14 @@ export function supervisorResume(
   answer: SupervisorAnswerView,
 ): SupervisorResume | undefined {
   if (SUPERVISOR_ANSWERS_OPENING_RUN.includes(answer.choice)) return undefined
-  if (answer.choice === SUPERVISOR_RECOVER_ANSWER) {
-    return { choice: 'retry', parkedAt: ask.parkedAt, recovery: answer.label }
+  const carried = {
+    ...(answer.note ? { note: answer.note } : {}),
+    ...(answer.integration ? { integration: answer.integration } : {}),
   }
-  return { choice: answer.choice as ProcessResumeChoice, parkedAt: ask.parkedAt }
+  if (answer.choice === SUPERVISOR_RECOVER_ANSWER) {
+    return { choice: 'retry', parkedAt: ask.parkedAt, recovery: answer.label, ...carried }
+  }
+  return { choice: answer.choice as ProcessResumeChoice, parkedAt: ask.parkedAt, ...carried }
 }
 
 function eventProjectIds(event: ScopeWorkEvent): string[] {
