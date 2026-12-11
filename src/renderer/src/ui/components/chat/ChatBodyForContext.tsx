@@ -391,12 +391,13 @@ export default function ChatBodyForContext({
   const videoAttachments = useMemo(
     () => ({
       context,
-      marks: composer.videoMarks,
+      composerNotes: composer.appNotes,
+      onChangeComposerNotes: composer.setAppNotes,
       ...(settingsOwnerPath
         ? { onOpenSetup: () => navigate(`${settingsOwnerPath}/settings?tab=video`) }
         : {}),
     }),
-    [context, composer.videoMarks, settingsOwnerPath, navigate],
+    [context, composer.appNotes, composer.setAppNotes, settingsOwnerPath, navigate],
   )
   const { token, baseUrl, unauthorized } = useAuth()
   const reviewSlot = useReviewChatSlot(contextKey)
@@ -745,6 +746,7 @@ export default function ChatBodyForContext({
       notes={plainComposer ? (composer.appNotes ?? []) : []}
       onChangeNotes={composer.setAppNotes}
       messages={chat?.messages ?? []}
+      getPreviewUrl={getAttachmentPreviewUrl}
       {...(appHost ? { appHost } : {})}
     >
       {body}

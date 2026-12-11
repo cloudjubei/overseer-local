@@ -5,6 +5,7 @@ import { ApiProvider, AuthProvider } from 'thefactory-ui/headless/api'
 import { AppSettingsProviderConnected } from 'thefactory-ui/web'
 import GlobalSettingsShell from './GlobalSettingsShell'
 
+vi.mock('@ui/hooks/useChatPath', () => ({ useChatPath: () => () => undefined }))
 vi.mock('./Sidebar', () => ({ default: () => null }))
 vi.mock('@ui/components/settings/BackendConnectionPanel', () => ({ default: () => null }))
 vi.mock('thefactory-ui/web', async (importOriginal) => ({

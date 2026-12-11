@@ -1,27 +1,42 @@
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, type ReactNode } from 'react'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   REMOTE_BROWSER_EMPTY_STATE,
+  agentAppNoteReplies,
+  attachmentFileOf,
   useAppPointing,
+  useAttachmentPointing,
   useRemoteBrowser,
   type AgentTurn,
   type AppNote,
   type AppPagePointing,
+  type AttachmentFile,
+  type AttachmentPointing,
   type RemoteBrowserAgentActivity,
+  type UseAttachmentPointingOptions,
   type RemoteBrowserState,
 } from 'thefactory-ui/headless'
 import type { ChatContext } from 'thefactory-ui/headless/api'
-import { AppPointingBar, type ChatMessageLike } from 'thefactory-ui/web'
+import {
+  AppPointingBar,
+  useChatFileViewing,
+  type AttachmentViewerProps,
+  type ChatMessageLike,
+} from 'thefactory-ui/web'
 import { IDLE_REMOTE_BROWSER_API } from '@core/chats/chatPointingConstants'
 import { PagePointingProvider } from '../shell/PagePointingContext'
 import { usePagePointing } from '../shell/pagePointing'
 import ChatPointing, { type ChatPointingComposer } from './ChatPointing'
 
-const { pages, upload } = vi.hoisted(() => ({
+const { pages, upload, viewers, viewerMounts, showFileNote, linkFileNote } = vi.hoisted(() => ({
   pages: [] as { kind: string; pointing: AppPagePointing; projectId?: string }[],
   upload: vi.fn(async () => '.factory/attachments/chat/app-snapshot.png'),
+  viewers: [] as AttachmentViewerProps[],
+  viewerMounts: vi.fn(),
+  showFileNote: vi.fn(),
+  linkFileNote: vi.fn(),
 }))
 vi.mock('thefactory-ui/headless', async (importOriginal) => {
   const actual = await importOriginal<typeof import('thefactory-ui/headless')>()
@@ -53,6 +68,19 @@ vi.mock('thefactory-ui/headless', async (importOriginal) => {
     useProjectAppView: () => ({ url: 'http://app.test/', key: 0, error: null, refresh: vi.fn() }),
     useProjectDataBridge: () => vi.fn(),
     useChats: () => ({ uploadAttachment: upload }),
+    useAttachmentPointing: vi.fn(
+      (options: UseAttachmentPointingOptions) =>
+        ({
+          attachment: options.attachment,
+          title: `Pointing at ${options.attachment.title}`,
+          media: { status: 'ready' },
+          place: options.initialPlace ?? {},
+          notes: { mine: [], agent: [], drawn: [], elsewhere: 0 },
+          showNote: showFileNote,
+          linkedNoteId: 'file-linked',
+          onLinkNote: linkFileNote,
+        }) as unknown as AttachmentPointing,
+    ),
   }
 })
 vi.mock('thefactory-ui/web', async (importOriginal) => ({
@@ -71,7 +99,60 @@ vi.mock('thefactory-ui/web', async (importOriginal) => ({
     pages.push({ kind: 'website', pointing })
     return <section aria-label="Website page" data-driving={agentDriving ? 'yes' : 'no'} />
   },
+  AttachmentViewer: (props: AttachmentViewerProps) => {
+    viewers.push(props)
+    useEffect(() => viewerMounts(), [])
+    return (
+      <section aria-label={`Viewer of ${props.pointing.attachment.title}`}>
+        {props.onPointAt ? <button onClick={props.onPointAt}>Point at it</button> : null}
+        {props.onToggleFullScreen ? (
+          <button onClick={props.onToggleFullScreen}>
+            {props.fullScreen ? 'Beside the chat' : 'Full screen'}
+          </button>
+        ) : null}
+        <button onClick={props.onClose}>Close the file</button>
+        {props.bar}
+      </section>
+    )
+  },
+  AttachmentPointingBar: ({
+    pointing,
+    onClose,
+    placement,
+    compact,
+    noteCount,
+    onShowChat,
+  }: {
+    pointing: AttachmentPointing
+    onClose: () => void
+    placement?: string
+    compact?: boolean
+    noteCount?: number
+    onShowChat?: () => void
+  }) => (
+    <div
+      role="region"
+      aria-label={pointing.title}
+      data-placement={placement}
+      data-compact={compact ? 'yes' : 'no'}
+    >
+      <button onClick={onClose}>Stop pointing at the file</button>
+      {onShowChat ? <button onClick={onShowChat}>File chat · {noteCount} notes</button> : null}
+    </div>
+  ),
 }))
+
+const PDF = attachmentFileOf('.chat-attachments/t/pricing-spec.pdf') as AttachmentFile
+const pdfNote = (id: string, page: number): AppNote => ({
+  id,
+  projectId: 'acme',
+  comment: '',
+  source: { kind: 'attachment', file: PDF.file, media: 'document' },
+  targets: [{ kind: 'area', page, rect: { x: 1, y: 2, width: 3, height: 4, space: 'page-pt' } }],
+})
+const lastViewer = (): AttachmentViewerProps | undefined => viewers.at(-1)
+const lastFilePointing = (): UseAttachmentPointingOptions | undefined =>
+  vi.mocked(useAttachmentPointing).mock.lastCall?.[0]
 
 const PROJECT: ChatContext = { type: 'PROJECT_TOPIC', projectId: 'acme', topicId: 't' }
 const GROUP: ChatContext = { type: 'GROUP', groupId: 'g' }
@@ -118,9 +199,26 @@ function Chat({ composer }: { composer: ChatPointingComposer }): React.JSX.Eleme
       {composer.onOpenWebsite ? (
         <button onClick={() => composer.onOpenWebsite?.()}>Open a website</button>
       ) : null}
+      <FileButtons />
       <section aria-label="Composer">{composer.agentBand ?? null}</section>
       {composer.pointing ? <AppPointingBar pointing={composer.pointing} /> : null}
     </div>
+  )
+}
+
+let viewingNow: ReturnType<typeof useChatFileViewing> = null
+
+function FileButtons(): ReactNode {
+  const viewing = useChatFileViewing()
+  viewingNow = viewing
+  if (!viewing) return null
+  return (
+    <>
+      <button onClick={() => viewing.onOpen(PDF)}>Open {PDF.title} full screen</button>
+      {viewing.pointing ? (
+        <button onClick={() => viewing.pointing?.onPointAt(PDF)}>Tile: point at {PDF.title}</button>
+      ) : null}
+    </>
   )
 }
 
@@ -193,6 +291,12 @@ beforeEach(() => {
     },
   )
   pages.length = 0
+  viewers.length = 0
+  viewerMounts.mockClear()
+  viewingNow = null
+  showFileNote.mockClear()
+  linkFileNote.mockClear()
+  vi.mocked(useAttachmentPointing).mockClear()
   chatMounts.mockClear()
   setBrowser()
 })
@@ -556,6 +660,272 @@ describe('ChatPointing', () => {
     expect(appHost.setOpen).not.toHaveBeenCalled()
   })
 
+  describe('a file attached in the chat', () => {
+    it('opens full screen from its tile, the chat kept as it is underneath', () => {
+      mount()
+      fireEvent.click(screen.getByRole('button', { name: `Open ${PDF.title} full screen` }))
+      expect(screen.getByRole('region', { name: `Viewer of ${PDF.title}` })).toBeInTheDocument()
+      expect(screen.getByTestId('page-full-screen')).toBeInTheDocument()
+      expect(lastViewer()).toMatchObject({ fullScreen: true, pointingOn: false, phone: false })
+      expect(screen.getByText('Shell open')).toBeInTheDocument()
+      expect(lastFilePointing()).toMatchObject({
+        attachment: PDF,
+        context: PROJECT,
+        projectId: 'acme',
+        pointing: false,
+      })
+      expect(chatMounts).toHaveBeenCalledTimes(1)
+    })
+
+    it('points at it from its tile beside the chat, the bar above the composer', () => {
+      mount()
+      fireEvent.click(screen.getByRole('button', { name: `Tile: point at ${PDF.title}` }))
+      expect(screen.queryByTestId('page-full-screen')).not.toBeInTheDocument()
+      expect(lastViewer()).toMatchObject({ fullScreen: false, pointingOn: true })
+      const bar = screen.getByRole('region', { name: `Pointing at ${PDF.title}` })
+      expect(bar.closest('section[aria-label="Composer"]')).not.toBeNull()
+      expect(bar).toHaveAttribute('data-placement', 'bottom')
+      expect(screen.getByText('Shell folded')).toBeInTheDocument()
+      fireEvent.click(screen.getByRole('button', { name: 'Stop pointing at the file' }))
+      expect(lastViewer()).toMatchObject({ fullScreen: false, pointingOn: false })
+      expect(
+        screen.queryByRole('region', { name: `Pointing at ${PDF.title}` }),
+      ).not.toBeInTheDocument()
+    })
+
+    it('never moves the file when Point at it is pressed: full screen stays full screen', () => {
+      mount()
+      fireEvent.click(screen.getByRole('button', { name: `Open ${PDF.title} full screen` }))
+      fireEvent.click(screen.getByRole('button', { name: 'Point at it' }))
+      expect(lastViewer()).toMatchObject({ fullScreen: true, pointingOn: true })
+      const bar = screen.getByRole('region', { name: `Pointing at ${PDF.title}` })
+      expect(bar.closest(`section[aria-label="Viewer of ${PDF.title}"]`)).not.toBeNull()
+      expect(bar).toHaveAttribute('data-placement', 'top')
+    })
+
+    it('keeps the file already open where it is when asked for again, still pointing', () => {
+      mount()
+      fireEvent.click(screen.getByRole('button', { name: `Tile: point at ${PDF.title}` }))
+      fireEvent.click(screen.getByRole('button', { name: `Open ${PDF.title} full screen` }))
+      expect(lastViewer()).toMatchObject({ fullScreen: true, pointingOn: true })
+      expect(screen.getByTestId('page-full-screen')).toBeInTheDocument()
+      fireEvent.click(screen.getByRole('button', { name: `Tile: point at ${PDF.title}` }))
+      expect(lastViewer()).toMatchObject({ fullScreen: false, pointingOn: true })
+      expect(viewerMounts).toHaveBeenCalledTimes(1)
+    })
+
+    it('goes Full screen ⇄ Beside the chat, and Close closes it', () => {
+      mount()
+      fireEvent.click(screen.getByRole('button', { name: `Open ${PDF.title} full screen` }))
+      fireEvent.click(screen.getByRole('button', { name: 'Beside the chat' }))
+      expect(lastViewer()).toMatchObject({ fullScreen: false })
+      expect(screen.queryByTestId('page-full-screen')).not.toBeInTheDocument()
+      fireEvent.click(screen.getByRole('button', { name: 'Full screen' }))
+      expect(screen.getByTestId('page-full-screen')).toBeInTheDocument()
+      fireEvent.click(screen.getByRole('button', { name: 'Close the file' }))
+      expect(
+        screen.queryByRole('region', { name: `Viewer of ${PDF.title}` }),
+      ).not.toBeInTheDocument()
+      expect(screen.getByText('Shell open')).toBeInTheDocument()
+    })
+
+    it('offers no Point at it anywhere where the chat cannot point, and still opens files', () => {
+      mount({ enabled: false })
+      expect(viewingNow?.pointing).toBeUndefined()
+      fireEvent.click(screen.getByRole('button', { name: `Open ${PDF.title} full screen` }))
+      expect(lastViewer()?.onPointAt).toBeUndefined()
+      expect(screen.queryByRole('button', { name: 'Point at it' })).not.toBeInTheDocument()
+    })
+
+    it('draws the agent’s notes reply by reply, and the composer’s notes, on the file', () => {
+      const reply: ChatMessageLike = {
+        role: 'assistant',
+        content: 'Here',
+        appNotes: [pdfNote('a', 1)],
+      }
+      const notes = [pdfNote('n', 2)]
+      const onChangeNotes = vi.fn()
+      mount({ messages: [ASKED, reply], notes, onChangeNotes })
+      fireEvent.click(screen.getByRole('button', { name: `Tile: point at ${PDF.title}` }))
+      expect(lastFilePointing()).toMatchObject({
+        notes,
+        onChangeNotes,
+        agentReplies: agentAppNoteReplies([ASKED, reply]),
+        pointing: true,
+      })
+      expect(lastViewer()).toMatchObject({ notes, onChangeNotes })
+    })
+
+    it('closes the app when a file opens, and the file when the app opens', () => {
+      mount()
+      fireEvent.click(screen.getByRole('button', { name: 'Point at Acme app' }))
+      fireEvent.click(screen.getByRole('button', { name: `Tile: point at ${PDF.title}` }))
+      expect(screen.queryByRole('region', { name: 'App page' })).not.toBeInTheDocument()
+      expect(screen.getByRole('region', { name: `Viewer of ${PDF.title}` })).toBeInTheDocument()
+      fireEvent.click(screen.getByRole('button', { name: 'Point at Acme app' }))
+      expect(screen.getByRole('region', { name: 'App page' })).toBeInTheDocument()
+      expect(
+        screen.queryByRole('region', { name: `Viewer of ${PDF.title}` }),
+      ).not.toBeInTheDocument()
+    })
+
+    it('opens a sent note’s file beside the chat at its place, that message’s notes on it', () => {
+      const sent: ChatMessageLike = {
+        role: 'user',
+        content: 'Look',
+        completedAt: '2026-12-11T09:42:00',
+        appNotes: [pdfNote('p1', 2), pdfNote('p2', 3)],
+      }
+      mount({ messages: [sent] })
+      act(() => viewingNow?.onOpenNote?.(sent, 'p2'))
+      expect(lastViewer()).toMatchObject({
+        fullScreen: false,
+        pointingOn: false,
+        panelStart: { shown: 'pinned', selectedNoteId: 'p2' },
+        panelNotes: { mine: [{ id: 'p1' }, { id: 'p2' }], agent: [], elsewhere: 0 },
+      })
+      expect(lastFilePointing()).toMatchObject({
+        initialPlace: { page: 3 },
+        messageNotes: { drawn: [{ id: 'p1' }, { id: 'p2' }] },
+      })
+    })
+
+    it('marks the sent note it opened, until another file opens or it closes', () => {
+      const sent: ChatMessageLike = {
+        role: 'user',
+        content: 'Look',
+        appNotes: [pdfNote('p1', 2), pdfNote('p2', 3)],
+      }
+      mount({ messages: [sent] })
+      expect(viewingNow?.openNoteId).toBeUndefined()
+      act(() => viewingNow?.onOpenNote?.(sent, 'p2'))
+      expect(viewingNow?.openNoteId).toBe('p2')
+      act(() => viewingNow?.onOpen(PDF))
+      expect(viewingNow?.openNoteId).toBeUndefined()
+      act(() => viewingNow?.onOpenNote?.(sent, 'p1'))
+      expect(viewingNow?.openNoteId).toBe('p1')
+      fireEvent.click(screen.getByRole('button', { name: 'Close the file' }))
+      expect(viewingNow?.openNoteId).toBeUndefined()
+    })
+
+    it('opens the picture of a sent note made on a website beside the chat', () => {
+      const sent: ChatMessageLike = {
+        role: 'user',
+        content: 'Look',
+        appNotes: [
+          {
+            id: 'w',
+            projectId: 'acme',
+            comment: '',
+            source: { kind: 'website', url: 'https://acme.dev' },
+            targets: [{ kind: 'element', selector: 'h1', outerHtml: '<h1/>' }],
+            screenshotFile: '.chat-attachments/t/note-w.png',
+          },
+        ],
+      }
+      mount({ messages: [sent] })
+      act(() => viewingNow?.onOpenNote?.(sent, 'w'))
+      expect(screen.queryByRole('region', { name: 'Website page' })).not.toBeInTheDocument()
+      expect(lastViewer()).toMatchObject({ fullScreen: false, panelStart: { selectedNoteId: 'w' } })
+      expect(lastFilePointing()?.attachment.file).toBe('.chat-attachments/t/note-w.png')
+      expect(screen.queryByRole('button', { name: 'Point at it' })).not.toBeInTheDocument()
+    })
+
+    it('flashes the sent note once its file is ready', () => {
+      const sent: ChatMessageLike = { role: 'user', content: 'Look', appNotes: [pdfNote('p1', 2)] }
+      mount({ messages: [sent] })
+      act(() => viewingNow?.onOpenNote?.(sent, 'p1'))
+      expect(showFileNote).toHaveBeenCalledWith('p1')
+    })
+
+    it('points at the file’s own notes after a sent note opened it, where it stands', () => {
+      const sent: ChatMessageLike = { role: 'user', content: 'Look', appNotes: [pdfNote('p1', 3)] }
+      mount({ messages: [sent] })
+      act(() => viewingNow?.onOpenNote?.(sent, 'p1'))
+      fireEvent.click(screen.getByRole('button', { name: 'Point at it' }))
+      expect(lastFilePointing()).toMatchObject({ pointing: true, initialPlace: { page: 3 } })
+      expect(lastFilePointing()?.messageNotes).toBeUndefined()
+      expect(lastViewer()?.panelNotes).toBeUndefined()
+      expect(lastViewer()).toMatchObject({ fullScreen: false, pointingOn: true })
+    })
+
+    it('opens a composer note on a website no project holds as its picture, with only that note', () => {
+      const site: AppNote = {
+        id: 'w',
+        projectId: '',
+        comment: '',
+        source: { kind: 'website', url: 'https://elsewhere.dev' },
+        targets: [{ kind: 'element', selector: 'h1', outerHtml: '<h1/>' }],
+        screenshotFile: '.chat-attachments/t/note-w.png',
+      }
+      mount({ notes: [pdfNote('p1', 2), site] })
+      act(() => latest.onShowNote?.('w'))
+      expect(screen.queryByRole('region', { name: 'Website page' })).not.toBeInTheDocument()
+      expect(lastFilePointing()?.attachment.file).toBe('.chat-attachments/t/note-w.png')
+      expect(lastFilePointing()?.messageNotes?.drawn.map((note) => note.id)).toEqual(['w'])
+      expect(lastViewer()).toMatchObject({ panelStart: { selectedNoteId: 'w' } })
+      expect(screen.queryByRole('button', { name: 'Point at it' })).not.toBeInTheDocument()
+      expect(showFileNote).toHaveBeenCalledWith('w')
+    })
+
+    it('opens a composer note’s file at the note, or shows it on the file already open', () => {
+      mount({ notes: [pdfNote('p1', 2), pdfNote('p2', 4)] })
+      act(() => latest.onShowNote?.('p1'))
+      expect(lastViewer()).toMatchObject({
+        fullScreen: false,
+        panelStart: { selectedNoteId: 'p1' },
+      })
+      expect(lastFilePointing()?.initialPlace).toEqual({ page: 2 })
+      const opened = vi.mocked(useAttachmentPointing).mock.calls.length
+      act(() => latest.onShowNote?.('p2'))
+      expect(showFileNote).toHaveBeenCalledWith('p2')
+      expect(lastFilePointing()?.initialPlace).toEqual({ page: 2 })
+      expect(vi.mocked(useAttachmentPointing).mock.calls.length).toBeGreaterThanOrEqual(opened)
+    })
+
+    it('opens a composer note’s file anew at the note when a sent message’s notes are on it', () => {
+      const sent: ChatMessageLike = {
+        role: 'user',
+        content: 'Look',
+        appNotes: [pdfNote('p1', 2)],
+      }
+      mount({ messages: [sent], notes: [pdfNote('d1', 5)] })
+      act(() => viewingNow?.onOpenNote?.(sent, 'p1'))
+      expect(lastFilePointing()?.messageNotes).toBeDefined()
+      showFileNote.mockClear()
+      act(() => latest.onShowNote?.('d1'))
+      expect(showFileNote).toHaveBeenCalledWith('d1')
+      expect(lastFilePointing()?.messageNotes).toBeUndefined()
+      expect(lastFilePointing()?.initialPlace).toEqual({ page: 5 })
+      expect(lastViewer()).toMatchObject({ panelStart: { selectedNoteId: 'd1' } })
+      expect(lastViewer()?.panelNotes).toBeUndefined()
+      expect(viewerMounts).toHaveBeenCalledTimes(2)
+    })
+
+    it('links the composer’s note rows with the marks on the file', () => {
+      mount()
+      fireEvent.click(screen.getByRole('button', { name: `Tile: point at ${PDF.title}` }))
+      expect(latest.linkedNoteId).toBe('file-linked')
+      act(() => latest.onLinkNote?.('n1'))
+      expect(linkFileNote).toHaveBeenCalledWith('n1')
+    })
+
+    it('tells the agent’s tool rows the place of the page it has open', () => {
+      setBrowser({ sessions: [AGENT_PAGE] })
+      mount()
+      expect(viewingNow?.pageNow).toBe('acme.dev/pricing')
+    })
+
+    it('starts closed in another chat', () => {
+      const view = mount()
+      fireEvent.click(screen.getByRole('button', { name: `Tile: point at ${PDF.title}` }))
+      view.switchTo({ type: 'PROJECT', projectId: 'acme' })
+      expect(
+        screen.queryByRole('region', { name: `Viewer of ${PDF.title}` }),
+      ).not.toBeInTheDocument()
+    })
+  })
+
   describe('in a space too narrow for both', () => {
     beforeEach(() => {
       Object.defineProperty(HTMLElement.prototype, 'clientWidth', {
@@ -599,6 +969,44 @@ describe('ChatPointing', () => {
       fireEvent.click(hide)
       expect(screen.queryByTestId('page-over-chat')).not.toBeInTheDocument()
       expect(document.querySelector('[data-agent-page]')).not.toBeNull()
+    })
+
+    it('covers the chat with a file as on a phone: no Full screen toggle, the bar under the file', () => {
+      mount({ notes: [pdfNote('n', 2)] })
+      fireEvent.click(screen.getByRole('button', { name: `Tile: point at ${PDF.title}` }))
+      const over = screen.getByTestId('page-over-chat')
+      expect(screen.queryByTestId('page-full-screen')).not.toBeInTheDocument()
+      expect(lastViewer()).toMatchObject({ fullScreen: true, phone: true, pointingOn: true })
+      expect(lastViewer()?.onToggleFullScreen).toBeUndefined()
+      expect(lastViewer()?.bar).toBeUndefined()
+      const bar = screen.getByRole('region', { name: `Pointing at ${PDF.title}` })
+      expect(bar.closest(`section[aria-label="Viewer of ${PDF.title}"]`)).toBeNull()
+      expect(over).toContainElement(bar)
+      expect(bar).toHaveAttribute('data-compact', 'yes')
+      expect(screen.queryByRole('region', { name: 'Pointing at Acme app' })).not.toBeInTheDocument()
+    })
+
+    it('opens a file pressed full screen over the chat too, its pointing bar one press from the chat', () => {
+      mount({ notes: [pdfNote('n', 2)] })
+      fireEvent.click(screen.getByRole('button', { name: `Open ${PDF.title} full screen` }))
+      expect(screen.getByTestId('page-over-chat')).toBeInTheDocument()
+      fireEvent.click(screen.getByRole('button', { name: 'Point at it' }))
+      fireEvent.click(screen.getByRole('button', { name: 'File chat · 1 notes' }))
+      expect(screen.getByTestId('page-over-chat')).toHaveClass('invisible')
+      expect(chatMounts).toHaveBeenCalledTimes(1)
+      fireEvent.click(screen.getByRole('button', { name: `Open ${PDF.title} full screen` }))
+      expect(screen.getByTestId('page-over-chat')).not.toHaveClass('invisible')
+      expect(lastViewer()).toMatchObject({ pointingOn: true })
+      expect(viewerMounts).toHaveBeenCalledTimes(1)
+    })
+
+    it('shows the file again for a composer note row on it', () => {
+      mount({ notes: [pdfNote('n', 2)] })
+      fireEvent.click(screen.getByRole('button', { name: `Tile: point at ${PDF.title}` }))
+      fireEvent.click(screen.getByRole('button', { name: 'File chat · 1 notes' }))
+      act(() => latest.onShowNote?.('n'))
+      expect(screen.getByTestId('page-over-chat')).not.toHaveClass('invisible')
+      expect(showFileNote).toHaveBeenCalledWith('n')
     })
 
     it('closes the page from the bar', () => {

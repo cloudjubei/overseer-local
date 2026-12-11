@@ -256,6 +256,11 @@ vi.mock('thefactory-ui/web', () => ({
           Send notes only
         </button>
       ) : null}
+      {props.inputProps?.videoAttachments ? (
+        <button onClick={() => props.inputProps?.videoAttachments?.onChangeComposerNotes?.([])}>
+          Clip notes {props.inputProps.videoAttachments.composerNotes?.length ?? 'none'}
+        </button>
+      ) : null}
       {props.inputProps?.recordings?.map((ref) => (
         <button key={ref.bundle} onClick={() => props.inputProps?.onChangeRecordings?.([])}>
           Remove {ref.clip}
@@ -379,6 +384,24 @@ describe('Feature-request chat read-only cancellation', () => {
     expect(work.drafts.get(key)?.recordings).toEqual([])
     rerender(<ChatBodyForContext context={assistant} />)
     expect(screen.queryByRole('button', { name: /^Remove/ })).not.toBeInTheDocument()
+  })
+
+  it('hands the timelines the composer’s notes, and their changes back to the chat’s draft', () => {
+    work.processStatus = 'idle'
+    const assistant: ChatContext = { type: 'GENERAL', timestamp: '2026-12-11T10:00:00.000Z' }
+    const key = getChatContextKey(assistant)
+    work.drafts.set(key, { appNotes: [snapshotNote] })
+    const { rerender } = render(<ChatBodyForContext context={assistant} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Clip notes 1' }))
+    expect(work.drafts.get(key)?.appNotes).toEqual([])
+    rerender(<ChatBodyForContext context={assistant} />)
+    expect(screen.getByRole('button', { name: 'Clip notes 0' })).toBeInTheDocument()
+  })
+
+  it('hands pointing the chat’s preview addresses, for the pictures of the files it opens', () => {
+    work.processStatus = 'idle'
+    render(<ChatBodyForContext context={{ type: 'GENERAL', timestamp: '1' }} />)
+    expect(work.pointing?.getPreviewUrl).toBeTypeOf('function')
   })
 
   it('offers no pointing without a signed-in session', () => {

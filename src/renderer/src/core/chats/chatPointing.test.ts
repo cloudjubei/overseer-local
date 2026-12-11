@@ -1,11 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { ChatContext } from 'thefactory-ui/headless/api'
-import {
-  projectHasApp,
-  canPointFromChat,
-  pointingProjects,
-  websitePointingSource,
-} from './chatPointing'
+import { projectHasApp, canPointFromChat, pointingProjects } from './chatPointing'
 
 const PROJECTS = [
   { id: 'acme', title: 'Acme', hasApp: true },
@@ -62,20 +57,6 @@ describe('pointingProjects', () => {
 
   it('is every project for an Overseer chat', () => {
     expect(pointingProjects({ type: 'GENERAL', timestamp: 't' }, PROJECTS, [])).toEqual(PROJECTS)
-  })
-})
-
-describe('websitePointingSource', () => {
-  it('is the website at the address shown', () => {
-    expect(websitePointingSource('https://acme.dev', 'Acme')).toEqual({
-      kind: 'website',
-      url: 'https://acme.dev',
-      title: 'Acme',
-    })
-  })
-
-  it('is a website with no address before one opens', () => {
-    expect(websitePointingSource(undefined, undefined)).toEqual({ kind: 'website' })
   })
 })
 

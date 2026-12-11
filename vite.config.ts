@@ -1,7 +1,14 @@
-import { resolve } from 'node:path'
+import { createRequire } from 'node:module'
+import { dirname, resolve } from 'node:path'
 import react from '@vitejs/plugin-react'
 import { defineConfig, type Alias, type Plugin } from 'vite'
 import { readServedAuth } from './src/renderer/src/served/servedUtils'
+
+const PDFJS_DIST = dirname(
+  createRequire(resolve(__dirname, 'node_modules/thefactory-ui/package.json')).resolve(
+    'pdfjs-dist/package.json',
+  ),
+)
 
 const replacedBy = (specifierEnd: string, file: string): Alias => ({
   find: new RegExp(`^.*${specifierEnd}$`),
@@ -45,6 +52,7 @@ export default defineConfig({
       { find: '@core', replacement: resolve(__dirname, 'src/renderer/src/core') },
       { find: '@services', replacement: resolve(__dirname, 'src/renderer/src/services') },
       { find: '@ui', replacement: resolve(__dirname, 'src/renderer/src/ui') },
+      { find: 'pdfjs-dist', replacement: PDFJS_DIST },
     ],
     dedupe: ['react', 'react-dom', 'react-router', 'react-router-dom'],
   },

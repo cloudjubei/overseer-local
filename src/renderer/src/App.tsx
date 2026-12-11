@@ -41,7 +41,8 @@ import { TestsProvider } from 'thefactory-ui/headless'
 import { ToolsProvider } from 'thefactory-ui/headless'
 import { WebSearchKeysProvider } from 'thefactory-ui/headless'
 import { ProviderConnectionsProvider } from 'thefactory-ui/headless'
-import { ShortcutsProviderConnected } from 'thefactory-ui/web'
+import { PdfPagesProvider, ShortcutsProviderConnected } from 'thefactory-ui/web'
+import { PDF_PAGES_LOADER } from '@services/pdfPagesConstants'
 import { SignInSessionHost } from 'thefactory-ui/web'
 import { systemBrowserSignInOpener } from '@core/signIn/systemBrowserSignInOpener'
 import { ShortcutsHelp } from 'thefactory-ui/web'
@@ -166,12 +167,14 @@ function BackendGate(): React.JSX.Element {
                                                 <ReportIssueFrameConnected>
                                                   <ReportIssueCommandMenu />
                                                   <PagePointingProvider>
-                                                    <div className="flex h-full w-full flex-col">
-                                                      <DisconnectedBanner />
-                                                      <div className="min-h-0 flex-1">
-                                                        <Outlet />
+                                                    <PdfPagesProvider load={PDF_PAGES_LOADER}>
+                                                      <div className="flex h-full w-full flex-col">
+                                                        <DisconnectedBanner />
+                                                        <div className="min-h-0 flex-1">
+                                                          <Outlet />
+                                                        </div>
                                                       </div>
-                                                    </div>
+                                                    </PdfPagesProvider>
                                                   </PagePointingProvider>
                                                 </ReportIssueFrameConnected>
                                               </IngestionProvider>

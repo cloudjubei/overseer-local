@@ -1,16 +1,30 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react'
 import { useSearchParams } from 'react-router-dom'
 import {
   APP_POINTING_TEXT,
   agentAppNotesOf,
-  appNoteShowPage,
+  agentPageNow,
   appDeepLinkFromParams,
   appPointingSource,
   agentPageCaption,
   agentPageOf,
   bridgeMessageName,
+  composerNoteChatOpening,
   driverOf,
   navCurrentReply,
+  nextChatFile,
+  openedSentNoteId,
+  openedSentNoteOf,
+  pointAtChatFile,
+  sentNoteChatOpening,
   shownSession,
   useAgentDriving,
   useAppPointing,
@@ -20,30 +34,39 @@ import {
   useProjects,
   useProjectsGroups,
   useRemoteBrowser,
+  websitePointingSource,
   type AgentTurn,
   type AppDeepLink,
   type AppNote,
   type AppPagePointing,
   type AppPointing,
   type AppPointingProject,
+  type AttachmentFile,
+  type AttachmentPlace,
+  type ChatFileOpen,
+  type ChatFileRequest,
+  type ChatOpenedSentNote,
 } from 'thefactory-ui/headless'
 import type { ChatContext } from 'thefactory-ui/headless/api'
 import {
   AgentPageBand,
   AppPointingBar,
   Button,
+  ChatFileViewingProvider,
   PageBesideChat,
   ProjectAppView,
   RemoteBrowserView,
   remoteBrowserCaptureAdapter,
+  type ChatFileViewing,
   type ChatMessageLike,
 } from 'thefactory-ui/web'
 import { getChatContextKey } from '@core/chats/chatKey'
-import { projectHasApp, pointingProjects, websitePointingSource } from '@core/chats/chatPointing'
+import { projectHasApp, pointingProjects } from '@core/chats/chatPointing'
 import { IDLE_REMOTE_BROWSER_API } from '@core/chats/chatPointingConstants'
 import type { PointingPage } from '@core/chats/chatPointingTypes'
 import { createAppSnapshotAdapter } from '@services/appSnapshotAdapter'
 import { useReportPagePointing } from '../shell/pagePointing'
+import ChatAttachmentPage, { type ChatAttachmentHandle } from './ChatAttachmentPage'
 
 /** What the composer gets from pointing: the + menu's entries, the bar and the note rows' links. */
 export type ChatPointingComposer = {
@@ -76,9 +99,13 @@ export type ChatPointingProps = {
     requestOpen: (open: () => void) => void
     setOpen: (open: boolean) => void
   }
+  /** The address of a file's picture, for the notes panel's pictures. */
+  getPreviewUrl?: (path: string) => Promise<string | null>
 }
 
 type OpenPage = PointingPage & { chatKey: string }
+
+type OpenFile = ChatFileOpen & { chatKey: string }
 
 function ChatAppPage({
   projectId,
@@ -130,14 +157,19 @@ function ChatAppPage({
 }
 
 /**
- * A chat pointing at a page beside it: the composer's + menu opens the chat's project app, or a
+ * A chat pointing at a page or a file beside it: the composer's + menu opens the chat's project app, or a
  * website, beside the chat; the pointing bar drives it and each pick or mark becomes a note row in
  * the composer. A group or Overseer chat's + menu asks which project's app or pages first. The
  * agent's notes show on the page. While the agent drives a page not shown (its turn runs and its latest step is a pointing call), a band of the composer says
  * so and what it is doing, with Watch; once it is done driving for now with the page still open, the band
  * quietly says so, with Watch and Close. Watching it, the bar itself is the agent's: what it is
  * doing, and a neutral Hide for Close. Capture takes the app's picture
- * through the shell's app snapshot, and a website's from the frame it shows.
+ * through the shell's app snapshot, and a website's from the frame it shows. A file attached in
+ * the chat opens full screen from its tile, or beside the chat pointing from its callout's Point
+ * at it (offered only where the chat points); asked for again, the file open stays where it is.
+ * In a space too narrow for both it covers the chat with its bar under it, the chat one press
+ * away. A sent note opens its file beside the chat at its place with that message's notes, or the
+ * page it was made on with the note flashing, and the agent's tool rows are told the page it has open.
  */
 export default function ChatPointing({
   context,
@@ -148,6 +180,7 @@ export default function ChatPointing({
   messages,
   children,
   appHost,
+  getPreviewUrl,
 }: ChatPointingProps): React.JSX.Element {
   const chatKey = getChatContextKey(context)
   const [phone, setPhone] = useState(false)
@@ -157,6 +190,16 @@ export default function ChatPointing({
   const [chatShown, setChatShown] = useState(false)
   const [appRoute, setAppRoute] = useState<AppDeepLink | null>(null)
   const open = openPage?.chatKey === chatKey ? openPage : null
+  const [openFile, setOpenFile] = useState<OpenFile | null>(null)
+  const file = openFile?.chatKey === chatKey ? openFile : null
+  const [openedNote, setOpenedNote] = useState<(ChatOpenedSentNote & { chatKey: string }) | null>(
+    null,
+  )
+  const fileHandle = useRef<ChatAttachmentHandle>(null)
+  const fileSeq = useRef(0)
+  const [fileLinkedNoteId, setFileLinkedNoteId] = useState<string | null>(null)
+  const [composerBarSlot, setComposerBarSlot] = useState<HTMLDivElement | null>(null)
+  const [phoneBarSlot, setPhoneBarSlot] = useState<HTMLDivElement | null>(null)
   const latestNotes = useRef(notes)
   latestNotes.current = notes
   const appPage = useRef<HTMLDivElement>(null)
@@ -201,17 +244,38 @@ export default function ChatPointing({
   const websiteCapture = useMemo(() => remoteBrowserCaptureAdapter(() => frame.current), [])
 
   const showNow = (page: PointingPage): void => {
+    setOpenFile(null)
     setOpenPage({ ...page, chatKey })
     setAppRoute(null)
     setChatShown(false)
   }
   const show = (page: PointingPage): void => {
+    setOpenedNote(null)
     if (page.kind === 'app' && appHost) appHost.requestOpen(() => showNow(page))
     else showNow(page)
   }
   const close = (): void => {
+    setOpenedNote(null)
     setOpenPage(null)
     setChatShown(false)
+  }
+  const openTheFile = (request: ChatFileRequest): void => {
+    fileSeq.current += 1
+    const seq = fileSeq.current
+    setOpenedNote(null)
+    setOpenPage(null)
+    setChatShown(false)
+    setOpenFile((now) => ({
+      ...nextChatFile(now?.chatKey === chatKey ? now : null, request, seq),
+      chatKey,
+    }))
+  }
+  const changeFile = (change: Partial<ChatFileOpen>): void =>
+    setOpenFile((now) => (now ? { ...now, ...change } : now))
+  const pointAtFile = (place: AttachmentPlace): void => {
+    fileSeq.current += 1
+    const seq = fileSeq.current
+    setOpenFile((now) => (now ? { ...pointAtChatFile(now, place, seq), chatKey } : now))
   }
   const start = (kind: PointingPage['kind'], chosen?: string): void => {
     const projectId = chosen ?? context.projectId
@@ -249,7 +313,8 @@ export default function ChatPointing({
       return browserProjectId ? store.showPage(page) : undefined
     },
   })
-  useReportPagePointing(!!open)
+  const fileFull = !!file && file.fullScreen && !phone
+  useReportPagePointing(!!open || (!!file && !fileFull))
   const appOpen = open?.kind === 'app'
   const setHostOpen = appHost?.setOpen
   useLayoutEffect(() => {
@@ -287,6 +352,7 @@ export default function ChatPointing({
         }
       : pointing.bar
 
+  const fileBeside = !!file && !file.fullScreen && !phone
   const composer: ChatPointingComposer = {
     ...(appChoices.length
       ? {
@@ -301,20 +367,90 @@ export default function ChatPointing({
       : {}),
     ...(context.projectId ? {} : { pointingProjects: choices }),
     ...(open && !phone ? { pointing: bar } : {}),
-    ...(agentBand ? { agentBand } : {}),
+    ...(fileBeside
+      ? {
+          agentBand: (
+            <>
+              {agentBand}
+              <div ref={setComposerBarSlot} />
+            </>
+          ),
+        }
+      : agentBand
+        ? { agentBand }
+        : {}),
     onShowNote: (id) => {
       const note = notes.find((item) => item.id === id)
-      const page = note ? appNoteShowPage(note) : null
-      if (note && !page) return
-      if (!open && page) show(page)
+      const opening = composerNoteChatOpening(notes, id)
+      if (note && !opening) return
+      if (opening?.kind === 'file') {
+        openTheFile(opening.file)
+        return
+      }
+      if (!open && opening) show({ kind: opening.page.kind, projectId: opening.page.projectId })
       setChatShown(false)
       pointing.showNote(id)
     },
-    linkedNoteId: pointing.linkedNoteId,
-    onLinkNote: pointing.onLinkNote,
+    linkedNoteId: file ? fileLinkedNoteId : pointing.linkedNoteId,
+    onLinkNote: file ? (id) => fileHandle.current?.onLinkNote(id) : pointing.onLinkNote,
   }
+  const pageNow = agentPageNow(agentSession)
+  const openNoteId = openedSentNoteId(openedNote?.chatKey === chatKey ? openedNote : null, {
+    ...(file ? { file: file.attachment.file } : {}),
+    ...(open ? { page: { kind: open.kind, projectId: open.projectId } } : {}),
+  })
+  const viewing: ChatFileViewing = {
+    onOpen: (attachment: AttachmentFile) =>
+      openTheFile({ attachment, fullScreen: true, pointing: false }),
+    ...(enabled
+      ? {
+          pointing: {
+            onPointAt: (attachment: AttachmentFile) =>
+              openTheFile({ attachment, fullScreen: false, pointing: true }),
+          },
+        }
+      : {}),
+    onOpenNote: (message, noteId) => {
+      const opening = sentNoteChatOpening(message, noteId, messages)
+      if (opening?.kind === 'file') openTheFile(opening.file)
+      else if (opening) {
+        show({ kind: opening.page.kind, projectId: opening.page.projectId })
+        pointing.showNote(opening.noteId)
+      }
+      const opened = openedSentNoteOf(noteId, opening)
+      setOpenedNote(opened ? { ...opened, chatKey } : null)
+    },
+    ...(openNoteId ? { openNoteId } : {}),
+    ...(pageNow ? { pageNow } : {}),
+  }
+  const closeFile = useCallback(() => {
+    setOpenedNote(null)
+    setOpenFile(null)
+  }, [])
 
-  const page = open ? (
+  const filePage = file ? (
+    <ChatAttachmentPage
+      key={file.key}
+      open={file}
+      context={context}
+      notes={notes}
+      onChangeNotes={onChangeNotes}
+      messages={messages}
+      phone={phone}
+      noteCount={notes.length}
+      onShowChat={() => setChatShown(true)}
+      {...(enabled ? { onPointAt: pointAtFile } : {})}
+      onStopPointing={() => changeFile({ pointing: false })}
+      onToggleFullScreen={() => changeFile({ fullScreen: !file.fullScreen })}
+      onClose={closeFile}
+      {...(getPreviewUrl ? { getPreviewUrl } : {})}
+      barSlot={phone ? phoneBarSlot : composerBarSlot}
+      onLinkedNote={setFileLinkedNoteId}
+      handle={fileHandle}
+    />
+  ) : undefined
+
+  const sitePage = open ? (
     open.kind === 'app' ? (
       <div ref={appPage} data-project-id={open.projectId} className="flex min-h-0 flex-1 flex-col">
         <ChatAppPage
@@ -334,25 +470,31 @@ export default function ChatPointing({
       />
     )
   ) : undefined
+  const page = filePage ?? sitePage
 
   return (
     <PageBesideChat
       {...(page ? { page } : {})}
       chatShown={chatShown}
       onNarrowChange={setPhone}
-      {...(pointing.page.capture ? { capture: pointing.page.capture } : {})}
+      fullScreen={fileFull}
+      {...(open && pointing.page.capture ? { capture: pointing.page.capture } : {})}
       bar={
         <>
           {agentBand}
-          <AppPointingBar
-            pointing={bar}
-            compact
-            noteCount={notes.length}
-            onShowChat={() => setChatShown(true)}
-          />
+          {file ? (
+            <div ref={setPhoneBarSlot} />
+          ) : (
+            <AppPointingBar
+              pointing={bar}
+              compact
+              noteCount={notes.length}
+              onShowChat={() => setChatShown(true)}
+            />
+          )}
         </>
       }
-      chat={children(composer)}
+      chat={<ChatFileViewingProvider value={viewing}>{children(composer)}</ChatFileViewingProvider>}
     />
   )
 }

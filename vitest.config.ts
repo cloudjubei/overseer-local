@@ -1,6 +1,13 @@
 import { defineConfig } from 'vitest/config'
 import react from '@vitejs/plugin-react'
-import { resolve } from 'node:path'
+import { createRequire } from 'node:module'
+import { dirname, resolve } from 'node:path'
+
+const PDFJS_DIST = dirname(
+  createRequire(resolve(__dirname, 'node_modules/thefactory-ui/package.json')).resolve(
+    'pdfjs-dist/package.json',
+  ),
+)
 
 export default defineConfig({
   plugins: [react()],
@@ -18,6 +25,7 @@ export default defineConfig({
       '@core': resolve(__dirname, 'src/renderer/src/core'),
       '@services': resolve(__dirname, 'src/renderer/src/services'),
       '@ui': resolve(__dirname, 'src/renderer/src/ui'),
+      'pdfjs-dist': PDFJS_DIST,
       react: resolve(__dirname, 'node_modules/react'),
       'react-dom': resolve(__dirname, 'node_modules/react-dom'),
       'react-router': resolve(__dirname, 'node_modules/react-router'),

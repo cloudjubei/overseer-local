@@ -17,6 +17,7 @@ import { registerSystemDictationIpc } from './registerSystemDictationIpc'
 import { registerWindowCaptureIpc } from './registerWindowCaptureIpc'
 import { allowsMediaPermission } from './windowCapture'
 import { isStrayFileNavigation } from './navigationGuard'
+import { MAIN_WINDOW_FRAMES } from './mainWindowConstants'
 import { registerDeepLinks } from './registerDeepLinks'
 import appIconPath from '../../resources/icon.png?asset'
 
@@ -47,6 +48,7 @@ async function createWindow(): Promise<void> {
     autoHideMenuBar: true,
     icon: getAppIcon(),
     webPreferences: {
+      ...MAIN_WINDOW_FRAMES,
       preload: join(__dirname, '../preload/index.js'),
       sandbox: false,
     },

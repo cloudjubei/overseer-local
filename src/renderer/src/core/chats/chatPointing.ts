@@ -1,4 +1,4 @@
-import type { AppNoteSource, AppPointingProject } from 'thefactory-ui/headless'
+import type { AppPointingProject } from 'thefactory-ui/headless'
 import type { ChatContext } from 'thefactory-ui/headless/api'
 import { NON_POINTING_CHAT_TYPES } from './chatPointingConstants'
 import type { ProjectAppMetadata } from './chatPointingTypes'
@@ -37,12 +37,4 @@ export function pointingProjects(
       return project ? [project] : []
     })
   return [...projects]
-}
-
-/** A website as a note's page: the address it shows. */
-export function websitePointingSource(
-  url: string | undefined,
-  title: string | undefined,
-): AppNoteSource {
-  return { kind: 'website', ...(url ? { url } : {}), ...(title ? { title } : {}) }
 }

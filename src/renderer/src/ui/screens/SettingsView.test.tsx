@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { AppSettingsProviderConnected } from 'thefactory-ui/web'
 import SettingsView from './SettingsView'
 
+vi.mock('@ui/hooks/useChatPath', () => ({ useChatPath: () => () => undefined }))
 vi.mock('@ui/components/settings/LLMSettings', () => ({
   default: () => <h2>LLM configurations</h2>,
 }))

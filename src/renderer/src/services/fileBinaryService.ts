@@ -1,4 +1,4 @@
-import { classifyFileByExtension } from 'thefactory-ui/headless'
+import { filePreviewKindOf } from 'thefactory-tools/utils'
 
 /** Videos must keep their HTTP URL so the player can request byte ranges. */
 export async function fetchFileBinaryUrl(
@@ -10,7 +10,7 @@ export async function fetchFileBinaryUrl(
   const root = baseUrl.replace(/\/+$/, '')
   const filesUrl = `${root}/api/v1/projects/${encodeURIComponent(projectId)}/files`
   const headers = token ? { Authorization: `Bearer ${token}` } : undefined
-  if (classifyFileByExtension(path) === 'video') {
+  if (filePreviewKindOf(path) === 'video') {
     const response = await fetch(`${filesUrl}/media-url`, {
       method: 'POST',
       headers: { ...headers, 'Content-Type': 'application/json' },

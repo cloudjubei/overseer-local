@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { readdirSync, readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
-import { join, relative, resolve } from 'node:path'
+import { dirname, join, relative, resolve } from 'node:path'
 import type { Alias, Plugin } from 'vite'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import electronConfig from './electron.vite.config'
@@ -66,6 +66,7 @@ describe('the Electron app', () => {
       '@core',
       '@services',
       '@ui',
+      'pdfjs-dist',
     ])
     expect(JSON.stringify(renderer)).not.toContain('served')
     expect(renderer).not.toHaveProperty('define')
@@ -83,6 +84,21 @@ describe('the Electron app', () => {
       .filter((path) => /import\.meta\.env|VITE_API_BASE_URL|VITE_BEARER_TOKEN/.test(read(path)))
       .map((path) => relative(ROOT, path))
     expect(reading).toEqual([])
+  })
+})
+
+describe('pdf.js, for the PDF page viewer and its worker', () => {
+  const uiPdfjs = (): string =>
+    dirname(
+      createRequire(resolve(ROOT, 'node_modules/thefactory-ui/package.json')).resolve(
+        'pdfjs-dist/package.json',
+      ),
+    )
+
+  it('is the copy thefactory-ui uses, in the Electron app and the served build alike', () => {
+    const renderer = electronConfig.renderer as { resolve?: { alias?: Record<string, string> } }
+    expect(renderer.resolve?.alias?.['pdfjs-dist']).toBe(uiPdfjs())
+    expect(replacementOf('pdfjs-dist')).toBe(uiPdfjs())
   })
 })
 

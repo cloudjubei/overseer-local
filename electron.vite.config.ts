@@ -1,6 +1,13 @@
-import { resolve } from 'path'
+import { createRequire } from 'node:module'
+import { dirname, resolve } from 'path'
 import { defineConfig, externalizeDepsPlugin } from 'electron-vite'
 import react from '@vitejs/plugin-react'
+
+const PDFJS_DIST = dirname(
+  createRequire(resolve('node_modules/thefactory-ui/package.json')).resolve(
+    'pdfjs-dist/package.json',
+  ),
+)
 
 export default defineConfig({
   main: {
@@ -16,6 +23,7 @@ export default defineConfig({
         '@core': resolve('src/renderer/src/core'),
         '@services': resolve('src/renderer/src/services'),
         '@ui': resolve('src/renderer/src/ui'),
+        'pdfjs-dist': PDFJS_DIST,
       },
       // `thefactory-ui` is linked via `file:` and has its own `node_modules/react`
       // and `node_modules/react-router-dom` (v6, for its own tests). Without dedupe,
