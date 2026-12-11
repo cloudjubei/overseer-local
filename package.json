@@ -28,7 +28,7 @@
     "name": "Kamil Chmurzynski",
     "email": "cloudjubei@gmail.com"
   },
-  "license": "MIT",
+  "license": "FSL-1.1-ALv2",
   "dependencies": {
     "@electron-toolkit/preload": "^3.0.2",
     "@electron-toolkit/utils": "^4.0.0"
