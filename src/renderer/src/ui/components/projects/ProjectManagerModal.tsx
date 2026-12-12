@@ -61,7 +61,7 @@ const TITLE_BY_MODE: Record<ViewMode, string> = {
 }
 
 /**
- * Web port of `overseer-local`'s `ProjectManagerModal`. Same four views:
+ * Web port of `thefactory-overseer-desktop`'s `ProjectManagerModal`. Same four views:
  * `list`, `create`, `edit`, `groups`. Same header pattern (group filter +
  * group-editor button when listing) and same footer pattern (back / add /
  * save) — kept structurally identical so a reader can switch between the

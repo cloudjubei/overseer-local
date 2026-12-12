@@ -6,7 +6,7 @@ module.exports = {
   extraMetadata: {
     name: 'overseer',
     productName: 'Overseer',
-    homepage: 'https://github.com/cloudjubei/overseer-local',
+    homepage: 'https://github.com/cloudjubei/thefactory-overseer-desktop',
   },
   directories: {
     buildResources: 'build',

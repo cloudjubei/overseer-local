@@ -362,7 +362,7 @@ function JsonBlock({ value }: { value: unknown }): React.JSX.Element {
 
 /**
  * Renders a single typed input for one JSON-Schema property. Mirrors
- * `overseer-local`'s renderArgInput — strings → text input, integer/number →
+ * `thefactory-overseer-desktop`'s renderArgInput — strings → text input, integer/number →
  * number input, boolean → checkbox, enum → `<select>`, array → comma-separated
  * text input with helper text, object → JSON textarea with helper text. Marks
  * required fields with a red `*`.

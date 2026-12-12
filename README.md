@@ -1,4 +1,4 @@
-# overseer-local
+# thefactory-overseer-desktop
 
 Overseer - Local App used for story and project orchestration [TheFactory-Child]
 
@@ -17,7 +17,7 @@ This is an Electron desktop application built with React and TypeScript using th
 1. Clone the repository:
    ```bash
    git clone <repository-url>
-   cd overseer-local
+   cd thefactory-overseer-desktop
    ```
 2. Install dependencies:
    ```bash

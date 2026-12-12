@@ -1,6 +1,6 @@
 # Architecture Overview
 
-`overseer-local` is the desktop Electron client for `thefactory-overseer`. It is a **pure backend client**: the renderer talks to [`thefactory-backend`](../../thefactory-backend) over HTTP + WS, mirroring [`thefactory-overseer-web`](../../thefactory-overseer-web) 1:1. The main process keeps only Electron-specific chrome (window, OS bridges) plus a `safeStorage`-backed auth bridge. There is no embedded backend, no Postgres, no sidecar, no file watchers.
+`thefactory-overseer-desktop` is the desktop Electron client for `thefactory-overseer`. It is a **pure backend client**: the renderer talks to [`thefactory-backend`](../../thefactory-backend) over HTTP + WS, mirroring [`thefactory-overseer-web`](../../thefactory-overseer-web) 1:1. The main process keeps only Electron-specific chrome (window, OS bridges) plus a `safeStorage`-backed auth bridge. There is no embedded backend, no Postgres, no sidecar, no file watchers.
 
 The backend-only cutover landed in 2026-05. Outstanding follow-ups (all blocked on external triggers — signing certs, deferred features) live in [docs/implementation-plan.md](./implementation-plan.md); the build/sign/publish pipeline plan is in [docs/DEPLOYMENT.md](./DEPLOYMENT.md).
 
@@ -8,7 +8,7 @@ The backend-only cutover landed in 2026-05. Outstanding follow-ups (all blocked 
 
 The three frontend clients — web, desktop, mobile — must mirror each other as closely as the host platform allows. Side-by-side they should read like the same app adapted to its surface, not three independent products.
 
-**Web is first-class; desktop is big-screen, mobile is small-screen.** `thefactory-overseer-web` is the source of all new behaviour and the only client with _both_ a big-screen and a small-screen (narrow viewport — `useIsNarrowViewport`, below the `md` / 768px breakpoint) experience. **`overseer-local` (desktop) is big-screen only** and mirrors web's big-screen methodology; **`thefactory-overseer-mobile` (mobile) is small-screen only** and mirrors web's small-screen methodology. Desktop and mobile _stem from_ web — when something works a certain way on web it must be translated to the matching client: a big-screen web change → desktop, a small-screen web change → mobile. Desktop never receives small-screen features; mobile never receives big-screen features. There is no "desktop small-screen" — `isNarrow`-gated code is dormant here.
+**Web is first-class; desktop is big-screen, mobile is small-screen.** `thefactory-overseer-web` is the source of all new behaviour and the only client with _both_ a big-screen and a small-screen (narrow viewport — `useIsNarrowViewport`, below the `md` / 768px breakpoint) experience. **`thefactory-overseer-desktop` (desktop) is big-screen only** and mirrors web's big-screen methodology; **`thefactory-overseer-mobile` (mobile) is small-screen only** and mirrors web's small-screen methodology. Desktop and mobile _stem from_ web — when something works a certain way on web it must be translated to the matching client: a big-screen web change → desktop, a small-screen web change → mobile. Desktop never receives small-screen features; mobile never receives big-screen features. There is no "desktop small-screen" — `isNarrow`-gated code is dormant here.
 
 Concretely:
 
@@ -81,6 +81,8 @@ A React 19 SPA wrapped in `HashRouter` (HashRouter rather than BrowserRouter bec
 - `ui/` — screens (`AgentsView`, `ChatView`, `FilesView`, `GitView`, `LoginScreen`, …) and components (`Sidebar`, `ScreenErrorBoundary`, settings panels, etc.). All mirror web except `LoginScreen.tsx` (paste-and-store flow against `safeStorage` instead of localStorage + env var) and `BackendConnectionPanel.tsx` (reads baseUrl from `AuthContext`; gains a "Replace URL" form and a "Reset all" button).
 
 The auth gate lives in `App.tsx`'s `RequireAuth` wrapper: any route except `/login` redirects to `/login` when `useAuth().token` is null. Once authenticated, `AuthedRoot` redirects to the active project's `stories` tab (or `WelcomeView` if zero projects).
+
+A project route naming a renamed project — typed, restored, or reached from an `overseer://` link (the main process only hands the link over; `DeepLinkOpener` navigates to its route) — is replaced in `MainShell` with the same route under the new id (`useRenamedProjectRoute` from `thefactory-ui/headless`), waiting for the rename map instead of showing a missing project. Mirrors web.
 
 ## Shared utilities from `thefactory-tools`
 

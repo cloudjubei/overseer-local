@@ -76,7 +76,7 @@ templates/
 ### The core requirement
 
 Projects produce HTML files that users can view and interact with. This needs to work:
-- **Desktop (overseer-local):** open in an Electron BrowserView/webview, or launch in the system browser
+- **Desktop (thefactory-overseer-desktop):** open in an Electron BrowserView/webview, or launch in the system browser
 - **Web (thefactory-overseer-web):** render in an iframe (sandboxed)
 - **Mobile (thefactory-overseer-mobile):** render in a React Native WebView
 - **Exported:** user can download the HTML file(s) and open them anywhere

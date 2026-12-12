@@ -33,7 +33,7 @@ import { LLMConfigsProviderConnected } from 'thefactory-ui/web'
 import { CliConfigsProvider } from 'thefactory-ui/headless'
 import { NativeDictationTriggerContext, OverseerProvider } from 'thefactory-ui/headless'
 import { macOsDictationTrigger } from './core/speech/macOsDictationTrigger'
-import { ProjectsProvider, useProjects } from 'thefactory-ui/headless'
+import { ProjectsProvider, useProjects, useRenamedProjectRoute } from 'thefactory-ui/headless'
 import { ProjectsGroupsProvider, useProjectsGroups } from 'thefactory-ui/headless'
 import { TemplatesProvider } from 'thefactory-ui/headless'
 import { StoriesProvider } from 'thefactory-ui/headless'
@@ -203,6 +203,14 @@ function BackendGate(): React.JSX.Element {
 }
 
 function MainShell(): React.JSX.Element {
+  const { pathname, search, hash } = useLocation()
+  const route = useRenamedProjectRoute(`${pathname}${search}${hash}`)
+  if (route.kind === 'redirect') return <Navigate to={route.to} replace />
+  if (route.kind === 'wait') return <LoadingScreen label="Loading your projects…" />
+  return <ProjectShell />
+}
+
+function ProjectShell(): React.JSX.Element {
   const navigate = useNavigate()
   const location = useLocation()
   const {

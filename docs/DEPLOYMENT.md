@@ -1,6 +1,6 @@
 # Deployment plan
 
-How we ship signed `overseer-local` installers to end users. This is the umbrella plan; the credentials/per-platform mechanics live in [BUILD_SIGNING.md](./BUILD_SIGNING.md) and [APP_RELEASE.md](./APP_RELEASE.md) — this file describes the **pipeline**, not the signing knobs.
+How we ship signed `thefactory-overseer-desktop` installers to end users. This is the umbrella plan; the credentials/per-platform mechanics live in [BUILD_SIGNING.md](./BUILD_SIGNING.md) and [APP_RELEASE.md](./APP_RELEASE.md) — this file describes the **pipeline**, not the signing knobs.
 
 Status as of 2026-05: nothing is hosted yet, no certificates are obtained, no CI workflow is committed. This document captures the target architecture so the pieces can be filled in in any order without re-deriving the plan.
 
